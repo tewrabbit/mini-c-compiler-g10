@@ -1,0 +1,156 @@
+[
+  {
+    "id": "smoke",
+    "file": "valid/smoke.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "乘法位于加法右子树，先算 3 * 4 再加 2，输出变量 x"
+  },
+  {
+    "id": "demo",
+    "file": "valid/demo.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "i 等于 3 时加两倍的 i，其余轮加 i。输入 0、2、4 时结果分别为 0、3、13"
+  },
+  {
+    "id": "nearest_else",
+    "file": "valid/nearest_else.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "外层 If 有两个孩子，内层 If 有三个。a 为 1 时走内层假分支"
+  },
+  {
+    "id": "blocks",
+    "file": "valid/blocks.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "空块保留 Block，外层块依次为声明、块、输出"
+  },
+  {
+    "id": "associativity",
+    "file": "valid/associativity.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "减法与除法左结合，括号内的加法优先。三个表达式的值依次为 3、3、20"
+  },
+  {
+    "id": "comparisons",
+    "file": "valid/comparisons.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "六个关系表达式各有一个 Binary 节点，双字符运算符各占一个 Token"
+  },
+  {
+    "id": "keywords",
+    "file": "valid/keywords.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "intValue、If 和 _a2 均为 IDENT"
+  },
+  {
+    "id": "whitespace",
+    "file": "valid/whitespace.mc",
+    "expect": {
+      "stage": "ok"
+    },
+    "check": "Program 无子节点，唯一的 Token 是第 2 行第 1 列的 EOF"
+  },
+  {
+    "id": "illegal",
+    "file": "invalid/illegal.mc",
+    "expect": {
+      "stage": "lex",
+      "line": 2,
+      "column": 7
+    },
+    "check": "字符 @ 没有对应规则"
+  },
+  {
+    "id": "bang",
+    "file": "invalid/bang.mc",
+    "expect": {
+      "stage": "lex",
+      "line": 1,
+      "column": 9
+    },
+    "check": "字符 ! 在缺少后续等号时无法构成合法单词"
+  },
+  {
+    "id": "chain",
+    "file": "invalid/chain.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 1,
+      "column": 11
+    },
+    "check": "同一个关系表达式中出现第二个 <"
+  },
+  {
+    "id": "comma",
+    "file": "invalid/comma.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 1,
+      "column": 6
+    },
+    "check": "逗号是合法 Token，变量声明在此处不能继续"
+  },
+  {
+    "id": "semicolon",
+    "file": "invalid/semicolon.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 2,
+      "column": 1
+    },
+    "check": "声明缺分号，首个意外 Token 为 write"
+  },
+  {
+    "id": "paren",
+    "file": "invalid/paren.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 1,
+      "column": 12
+    },
+    "check": "缺少右括号，首个意外 Token 为分号"
+  },
+  {
+    "id": "missing_brace",
+    "file": "invalid/missing_brace.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 3,
+      "column": 1
+    },
+    "check": "缺少右大括号，首个意外 Token 为 EOF"
+  },
+  {
+    "id": "orphan_else",
+    "file": "invalid/orphan_else.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 1,
+      "column": 1
+    },
+    "check": "首个 Token 为没有对应 if 的 else"
+  },
+  {
+    "id": "unary",
+    "file": "invalid/unary.mc",
+    "expect": {
+      "stage": "parse",
+      "line": 1,
+      "column": 9
+    },
+    "check": "赋值符后不能以减号开始表达式"
+  }
+]

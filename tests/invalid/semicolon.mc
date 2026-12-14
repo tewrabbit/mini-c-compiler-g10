@@ -1,0 +1,2 @@
+int x = 2
+write(x);

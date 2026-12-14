@@ -1,0 +1,14 @@
+{
+  "rule": 1,
+  "children": [
+    {
+      "token": 0
+    },
+    {
+      "token": 1
+    },
+    {
+      "token": 2
+    }
+  ]
+}

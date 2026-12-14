@@ -1,0 +1,59 @@
+{
+  "kind": "Program",
+  "value": null,
+  "at": 0,
+  "children": [
+    {
+      "kind": "VarDecl",
+      "value": "x",
+      "at": 0,
+      "children": [
+        {
+          "kind": "Binary",
+          "value": "+",
+          "at": 4,
+          "children": [
+            {
+              "kind": "Number",
+              "value": "2",
+              "at": 3,
+              "children": []
+            },
+            {
+              "kind": "Binary",
+              "value": "*",
+              "at": 6,
+              "children": [
+                {
+                  "kind": "Number",
+                  "value": "3",
+                  "at": 5,
+                  "children": []
+                },
+                {
+                  "kind": "Number",
+                  "value": "4",
+                  "at": 7,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "Write",
+      "value": null,
+      "at": 9,
+      "children": [
+        {
+          "kind": "Identifier",
+          "value": "x",
+          "at": 11,
+          "children": []
+        }
+      ]
+    }
+  ]
+}

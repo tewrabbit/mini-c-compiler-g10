@@ -1,0 +1,33 @@
+# Local environment and credentials
+.venv/
+venv/
+.env
+.env.*
+*.pem
+*.key
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage*
+htmlcov/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated files and local materials
+/output/
+/generated/
+/private/
+/submission/
+/evidence/
+*.pdf
+*.docx
+*.pptx
+*.zip
+*.log

@@ -1,0 +1,21 @@
+sum = 0
+i = 1
+read n
+@L1:
+%t1 = i <= n
+ifFalse %t1 goto @L2
+%t2 = i == 3
+ifFalse %t2 goto @L3
+%t3 = i * 2
+%t4 = sum + %t3
+sum = %t4
+goto @L4
+@L3:
+%t5 = sum + i
+sum = %t5
+@L4:
+%t6 = i + 1
+i = %t6
+goto @L1
+@L2:
+write sum

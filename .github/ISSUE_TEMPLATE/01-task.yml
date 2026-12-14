@@ -1,0 +1,25 @@
+name: 开发任务
+description: 定义一次可独立验收的功能、测试或文档变更
+body:
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 目标
+      placeholder: "给定 DFA 表和源文本，扫描器返回保留原词素与位置的 Token 序列。"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: 验收条件
+      description: 每项写明输入和可观察的结果。
+      placeholder: |
+        - [ ] intx 识别为一个 IDENT
+        - [ ] int 后遇到空白时输出关键字
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: 依赖与影响
+      placeholder: "关联 Issue、修改的接口、受影响的调用方或对照样例。"

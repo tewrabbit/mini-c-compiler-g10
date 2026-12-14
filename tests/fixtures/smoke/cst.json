@@ -1,0 +1,161 @@
+{
+  "rule": 1,
+  "children": [
+    {
+      "rule": 2,
+      "children": [
+        {
+          "rule": 3,
+          "children": [
+            {
+              "rule": 5,
+              "children": [
+                {
+                  "rule": 13,
+                  "children": [
+                    {
+                      "token": 0
+                    },
+                    {
+                      "token": 1
+                    },
+                    {
+                      "token": 2
+                    },
+                    {
+                      "rule": 21,
+                      "children": [
+                        {
+                          "rule": 28,
+                          "children": [
+                            {
+                              "rule": 29,
+                              "children": [
+                                {
+                                  "rule": 31,
+                                  "children": [
+                                    {
+                                      "rule": 34,
+                                      "children": [
+                                        {
+                                          "rule": 36,
+                                          "children": [
+                                            {
+                                              "token": 3
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                },
+                                {
+                                  "token": 4
+                                },
+                                {
+                                  "rule": 32,
+                                  "children": [
+                                    {
+                                      "rule": 34,
+                                      "children": [
+                                        {
+                                          "rule": 36,
+                                          "children": [
+                                            {
+                                              "token": 5
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "token": 6
+                                    },
+                                    {
+                                      "rule": 36,
+                                      "children": [
+                                        {
+                                          "token": 7
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "token": 8
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "rule": 3,
+              "children": [
+                {
+                  "rule": 10,
+                  "children": [
+                    {
+                      "rule": 20,
+                      "children": [
+                        {
+                          "token": 9
+                        },
+                        {
+                          "token": 10
+                        },
+                        {
+                          "rule": 21,
+                          "children": [
+                            {
+                              "rule": 28,
+                              "children": [
+                                {
+                                  "rule": 31,
+                                  "children": [
+                                    {
+                                      "rule": 34,
+                                      "children": [
+                                        {
+                                          "rule": 35,
+                                          "children": [
+                                            {
+                                              "token": 11
+                                            }
+                                          ]
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "token": 12
+                        },
+                        {
+                          "token": 13
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "rule": 4,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

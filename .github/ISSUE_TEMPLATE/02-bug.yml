@@ -1,0 +1,31 @@
+name: 缺陷报告
+description: 提供可以复现错误的最小输入
+body:
+  - type: input
+    id: revision
+    attributes:
+      label: 版本与环境
+      placeholder: "提交 SHA、Python 版本、操作系统"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 附最小源程序或用例 ID、执行命令。使用自定义规则时附相关规则。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      placeholder: "例如第 2 行的 <= 应识别为一个 Token。"
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: 实际结果
+      description: 附首处差异、完整诊断或退出码。
+    validations:
+      required: true

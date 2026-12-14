@@ -1,0 +1,26 @@
+[
+  {
+    "op": "*",
+    "arg1": "3",
+    "arg2": "4",
+    "result": "%t1"
+  },
+  {
+    "op": "+",
+    "arg1": "2",
+    "arg2": "%t1",
+    "result": "%t2"
+  },
+  {
+    "op": "=",
+    "arg1": "%t2",
+    "arg2": null,
+    "result": "x"
+  },
+  {
+    "op": "write",
+    "arg1": "x",
+    "arg2": null,
+    "result": null
+  }
+]
