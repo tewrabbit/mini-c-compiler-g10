@@ -18,7 +18,38 @@
 | `visualization.render_svg` | `root: AST` | `str` |
 | `cli.main` | `argv: list[str]`，不含程序名 | [退出码](architecture.md#cli) |
 
-Python 中 `DFA` 和 `SLRTable` 用 dataclass，其余记录用 TypedDict。JSON 文件统一 UTF-8、LF。保留数组顺序，对象按键比较。JSON 中状态号、产生式编号作键时用十进制字符串，读取时转为整数。
+### 公共类型与表转换
+
+从 `minic.common` 导入共享类型和转换函数。`DFA`、`SLRTable` 是 dataclass。`Token`、`CST`、`Leaf`、`AST`、`Quad`、`Rule`、`Resolution` 和 `Diagnostic` 是 TypedDict，可直接按字段名取值。
+
+| 入口 | 参数 | 返回 |
+| --- | --- | --- |
+| `dfa_from_dict` | `data: dict[str, Any]` | `DFA`，恢复 `edges`、`accept` 的状态号 |
+| `slr_from_dict` | `data: dict[str, Any]` | `SLRTable`，恢复 `rules` 的产生式编号及 `action`、`goto` 的状态号 |
+| `table_to_dict` | `table: DFA \| SLRTable` | `dict[str, Any]`，编号转为十进制字符串 |
+
+从仓库根目录读取 [micro 两张表](../tests/fixtures/micro/)。
+
+```python
+import json
+from pathlib import Path
+
+from minic.common import dfa_from_dict, slr_from_dict, table_to_dict
+
+base = Path("tests/fixtures/micro")
+data = json.loads((base / "dfa.json").read_text(encoding="utf-8"))
+dfa = dfa_from_dict(data)
+slr = slr_from_dict(json.loads((base / "slr.json").read_text(encoding="utf-8")))
+
+assert dfa.edges[0]["i"] == 1
+assert slr.action[3]["EOF"] == "r1"
+assert slr.goto[0]["S"] == 4
+assert table_to_dict(dfa) == data
+```
+
+JSON 文件使用 UTF-8、LF。数组保留顺序，对象按键比较。转换只改变上表所列字段的外层键，`edges["0"]["0"]` 读入后为 `edges[0]["0"]`。返回结果与输入互不共享可变容器。
+
+编号键使用无前导零的非负十进制字符串。顶层字段或编号格式错误时，读取函数抛出 `CompileError`，`diagnostic` 的阶段为 `load`，行列均为 `None`。清单摘要、状态引用和归约目标由 CLI 加载表时检查。
 
 <a id="tables"></a>
 
