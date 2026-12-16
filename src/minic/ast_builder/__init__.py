@@ -1,1 +1,5 @@
-"""将具体语法树转换为保留源位置的抽象语法树。"""
+"""CST 转 AST。"""
+
+from .builder import build
+
+__all__ = ["build"]
