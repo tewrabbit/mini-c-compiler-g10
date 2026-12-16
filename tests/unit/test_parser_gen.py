@@ -137,3 +137,23 @@ def test_epsilon_mixed_with_symbols():
     diagnostic = excinfo.value.diagnostic
     assert diagnostic["stage"] == "parser_gen"
     assert diagnostic["line"] == 3
+
+
+def test_reserved_rule_zero_rejected():
+    text = "@start S\n(0) S -> a\n"
+    with pytest.raises(CompileError) as excinfo:
+        load_grammar(text)
+    diagnostic = excinfo.value.diagnostic
+    assert diagnostic["stage"] == "parser_gen"
+    assert diagnostic["line"] == 2
+    assert "0" in diagnostic["message"]
+
+
+def test_augmented_symbol_terminal_collision():
+    text = "@start S\n(1) S -> S'\n"
+    with pytest.raises(CompileError) as excinfo:
+        load_grammar(text)
+    diagnostic = excinfo.value.diagnostic
+    assert diagnostic["stage"] == "parser_gen"
+    assert diagnostic["line"] == 1
+    assert "S'" in diagnostic["message"]

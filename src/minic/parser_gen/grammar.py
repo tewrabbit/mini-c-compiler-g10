@@ -75,8 +75,9 @@ class Grammar:
 def load_grammar(text: str) -> Grammar:
     """解析文法文本，返回 Grammar。
 
-    重复编号、未定义的开始符号、空右部与普通符号混用等错误都会
-    抛出 CompileError，stage 为 parser_gen，line 指向出错源行。
+    重复编号、占用保留编号 0、未定义的开始符号、增广符号被现有符号占用、
+    空右部与普通符号混用等错误都会抛出 CompileError，stage 为 parser_gen，
+    line 指向出错源行。
     """
     rules: dict[int, Rule] = {}
     directives: list[ResolveDirective] = []
@@ -121,6 +122,8 @@ def load_grammar(text: str) -> Grammar:
         rhs_text = match.group(3).strip()
         if number in rules:
             raise _error(lineno, f"产生式编号 {number} 重复")
+        if number == 0:
+            raise _error(lineno, "编号 0 保留给增广产生式，普通产生式不能使用")
         if rhs_text == "":
             raise _error(lineno, "空右部请使用 @epsilon 标记")
         if rhs_text == epsilon:
@@ -154,8 +157,8 @@ def load_grammar(text: str) -> Grammar:
     for rule in rules.values():
         rules_by_lhs.setdefault(rule.lhs, []).append(rule)
     augmented_lhs = start + "'"
-    if augmented_lhs in nonterminals:
-        raise _error(start_line, f"增广符号 {augmented_lhs} 与现有非终结符冲突")
+    if augmented_lhs in nonterminals or augmented_lhs in terminals:
+        raise _error(start_line, f"增广符号 {augmented_lhs} 已被文法中的现有符号占用")
     return Grammar(
         start=start,
         epsilon=epsilon,
