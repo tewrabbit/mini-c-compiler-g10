@@ -42,28 +42,55 @@ def _box_width(label: str) -> float:
     return len(label) * CHAR_WIDTH + 2 * NODE_PADDING_X
 
 
+def _new_box(node: AST) -> _Box:
+    label = _label(node)
+    return _Box(kind=node["kind"], label=label, box_width=_box_width(label))
+
+
 def _build_box(node: AST) -> _Box:
-    box = _Box(kind=node["kind"], label=_label(node))
-    box.box_width = _box_width(box.label)
-    box.children = [_build_box(child) for child in node["children"]]
-    children_width = sum(child.width for child in box.children)
-    children_width += SIBLING_GAP * max(len(box.children) - 1, 0)
-    box.width = max(box.box_width, children_width)
-    return box
+    """用显式栈按后序计算子树宽度，避免深树触发递归上限。"""
+
+    root = _new_box(node)
+    stack: list[tuple[AST, _Box, int]] = [(node, root, 0)]
+    while stack:
+        current, box, child_index = stack[-1]
+        children = current["children"]
+        if child_index < len(children):
+            child = children[child_index]
+            stack[-1] = (current, box, child_index + 1)
+            child_box = _new_box(child)
+            box.children.append(child_box)
+            stack.append((child, child_box, 0))
+        else:
+            children_width = sum(child.width for child in box.children)
+            children_width += SIBLING_GAP * max(len(box.children) - 1, 0)
+            box.width = max(box.box_width, children_width)
+            stack.pop()
+    return root
 
 
-def _place(box: _Box, left: float, depth: int, ordered: list[_Box]) -> None:
-    box.index = len(ordered)
-    ordered.append(box)
-    box.x = left + (box.width - box.box_width) / 2
-    box.y = MARGIN + depth * (NODE_HEIGHT + LEVEL_GAP)
+def _place(root: _Box) -> list[_Box]:
+    """按先序分配节点编号与坐标，同样使用显式栈。"""
 
-    children_width = sum(child.width for child in box.children)
-    children_width += SIBLING_GAP * max(len(box.children) - 1, 0)
-    cursor = left + (box.width - children_width) / 2
-    for child in box.children:
-        _place(child, cursor, depth + 1, ordered)
-        cursor += child.width + SIBLING_GAP
+    ordered: list[_Box] = []
+    stack: list[tuple[_Box, float, int]] = [(root, MARGIN, 0)]
+    while stack:
+        box, left, depth = stack.pop()
+        box.index = len(ordered)
+        ordered.append(box)
+        box.x = left + (box.width - box.box_width) / 2
+        box.y = MARGIN + depth * (NODE_HEIGHT + LEVEL_GAP)
+        if not box.children:
+            continue
+        children_width = sum(child.width for child in box.children)
+        children_width += SIBLING_GAP * (len(box.children) - 1)
+        cursor = left + (box.width - children_width) / 2
+        pending: list[tuple[_Box, float, int]] = []
+        for child in box.children:
+            pending.append((child, cursor, depth + 1))
+            cursor += child.width + SIBLING_GAP
+        stack.extend(reversed(pending))
+    return ordered
 
 
 def _number(value: float) -> str:
@@ -84,8 +111,7 @@ def render_svg(root: AST) -> str:
     """渲染 `root`，节点标识按先序出现位置分配，每次出现互不相同。"""
 
     root_box = _build_box(root)
-    ordered: list[_Box] = []
-    _place(root_box, MARGIN, 0, ordered)
+    ordered = _place(root_box)
     lowest_row = max(box.y for box in ordered)
     width = math.ceil(root_box.width + 2 * MARGIN)
     height = math.ceil(lowest_row + NODE_HEIGHT + MARGIN)

@@ -199,3 +199,23 @@ def test_labels_stay_inside_the_canvas_and_siblings_do_not_overlap() -> None:
         centers = [rectangles[child_id][0] + rectangles[child_id][2] / 2 for child_id in child_ids]
         assert centers == sorted(centers)
         assert len(centers) == len(set(centers))
+
+
+def test_deep_tree_is_rendered_without_recursion_error() -> None:
+    children: list[AST] = []
+    for index in reversed(range(600)):
+        children = [make_node("Block", children=children, at=index)]
+    tree = make_node("Program", children=children)
+
+    _, nodes, edges = parse(render_svg(tree))
+
+    assert len(nodes) == 601
+    assert len(edges) == 600
+    assert all(edge.attrib["data-to"] in nodes for edge in edges)
+    children_by_parent: dict[str, list[str]] = {}
+    for edge in edges:
+        children_by_parent.setdefault(edge.attrib["data-from"], []).append(
+            edge.attrib["data-to"]
+        )
+    assert len(children_by_parent) == 600
+    assert all(len(child_ids) == 1 for child_ids in children_by_parent.values())
