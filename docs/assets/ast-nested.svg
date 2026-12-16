@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="2933" height="268" viewBox="0 0 2933 268" role="img">
+  <title>mini-C AST</title>
+  <style>.edge{fill:none;stroke:#8aa0b2;stroke-width:1.5}.node rect{fill:#eef3f8;stroke:#8aa0b2;stroke-width:1.2}.node text{font-family:Consolas,'Liberation Mono',monospace;font-size:14px;fill:#18344a}</style>
+  <g class="edges">
+    <path class="edge" data-from="0" data-to="1" d="M 1466.4 50 C 1466.4 68 739.2 68 739.2 86" />
+    <path class="edge" data-from="0" data-to="8" d="M 1466.4 50 C 1466.4 68 2193.6 68 2193.6 86" />
+    <path class="edge" data-from="1" data-to="2" d="M 739.2 116 C 739.2 134 375.6 134 375.6 152" />
+    <path class="edge" data-from="1" data-to="5" d="M 739.2 116 C 739.2 134 1102.8 134 1102.8 152" />
+    <path class="edge" data-from="2" data-to="3" d="M 375.6 182 C 375.6 200 193.8 200 193.8 218" />
+    <path class="edge" data-from="2" data-to="4" d="M 375.6 182 C 375.6 200 557.4 200 557.4 218" />
+    <path class="edge" data-from="5" data-to="6" d="M 1102.8 182 C 1102.8 200 921 200 921 218" />
+    <path class="edge" data-from="5" data-to="7" d="M 1102.8 182 C 1102.8 200 1284.6 200 1284.6 218" />
+    <path class="edge" data-from="8" data-to="9" d="M 2193.6 116 C 2193.6 134 1830 134 1830 152" />
+    <path class="edge" data-from="8" data-to="12" d="M 2193.6 116 C 2193.6 134 2557.2 134 2557.2 152" />
+    <path class="edge" data-from="9" data-to="10" d="M 1830 182 C 1830 200 1648.2 200 1648.2 218" />
+    <path class="edge" data-from="9" data-to="11" d="M 1830 182 C 1830 200 2011.8 200 2011.8 218" />
+    <path class="edge" data-from="12" data-to="13" d="M 2557.2 182 C 2557.2 200 2375.4 200 2375.4 218" />
+    <path class="edge" data-from="12" data-to="14" d="M 2557.2 182 C 2557.2 200 2739 200 2739 218" />
+  </g>
+  <g class="nodes">
+    <g class="node" data-node="0" data-kind="Binary" data-label="Binary +">
+      <rect x="1422.8" y="20" width="87.2" height="30" rx="6" />
+      <text x="1466.4" y="35" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="1" data-kind="Binary" data-label="Binary +">
+      <rect x="695.6" y="86" width="87.2" height="30" rx="6" />
+      <text x="739.2" y="101" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="2" data-kind="Binary" data-label="Binary +">
+      <rect x="332" y="152" width="87.2" height="30" rx="6" />
+      <text x="375.6" y="167" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="3" data-kind="Identifier" data-label="Identifier rootLLL_long_identifier_name">
+      <rect x="20" y="218" width="347.6" height="30" rx="6" />
+      <text x="193.8" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootLLL_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="4" data-kind="Identifier" data-label="Identifier rootLLR_long_identifier_name">
+      <rect x="383.6" y="218" width="347.6" height="30" rx="6" />
+      <text x="557.4" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootLLR_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="5" data-kind="Binary" data-label="Binary +">
+      <rect x="1059.2" y="152" width="87.2" height="30" rx="6" />
+      <text x="1102.8" y="167" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="6" data-kind="Identifier" data-label="Identifier rootLRL_long_identifier_name">
+      <rect x="747.2" y="218" width="347.6" height="30" rx="6" />
+      <text x="921" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootLRL_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="7" data-kind="Identifier" data-label="Identifier rootLRR_long_identifier_name">
+      <rect x="1110.8" y="218" width="347.6" height="30" rx="6" />
+      <text x="1284.6" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootLRR_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="8" data-kind="Binary" data-label="Binary +">
+      <rect x="2150" y="86" width="87.2" height="30" rx="6" />
+      <text x="2193.6" y="101" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="9" data-kind="Binary" data-label="Binary +">
+      <rect x="1786.4" y="152" width="87.2" height="30" rx="6" />
+      <text x="1830" y="167" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="10" data-kind="Identifier" data-label="Identifier rootRLL_long_identifier_name">
+      <rect x="1474.4" y="218" width="347.6" height="30" rx="6" />
+      <text x="1648.2" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootRLL_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="11" data-kind="Identifier" data-label="Identifier rootRLR_long_identifier_name">
+      <rect x="1838" y="218" width="347.6" height="30" rx="6" />
+      <text x="2011.8" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootRLR_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="12" data-kind="Binary" data-label="Binary +">
+      <rect x="2513.6" y="152" width="87.2" height="30" rx="6" />
+      <text x="2557.2" y="167" text-anchor="middle" dominant-baseline="central">Binary +</text>
+    </g>
+    <g class="node" data-node="13" data-kind="Identifier" data-label="Identifier rootRRL_long_identifier_name">
+      <rect x="2201.6" y="218" width="347.6" height="30" rx="6" />
+      <text x="2375.4" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootRRL_long_identifier_name</text>
+    </g>
+    <g class="node" data-node="14" data-kind="Identifier" data-label="Identifier rootRRR_long_identifier_name">
+      <rect x="2565.2" y="218" width="347.6" height="30" rx="6" />
+      <text x="2739" y="233" text-anchor="middle" dominant-baseline="central">Identifier rootRRR_long_identifier_name</text>
+    </g>
+  </g>
+</svg>
