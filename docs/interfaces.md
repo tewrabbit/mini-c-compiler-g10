@@ -89,7 +89,13 @@ assert {nfa.accept[s].kind for s in states if s in nfa.accept} == {"IDENT"}
 
 ### DFA
 
-[示例表](../tests/fixtures/micro/dfa.json) 中，从状态 0 读 `int` 到达状态 4，继续读 `x` 到达状态 2。完整输入 `intx` 的结果是一个 `IDENT`。
+`lexer_gen.generate(lex_text)` 返回化简后的 DFA。`minic.lexer_gen.generator._build_dfas(lex_text)` 供回归测试使用，依次返回确定化后的表和化简后的表。两表的状态号独立，比较时从各自的起点读入相同字符。
+
+每个 DFA 状态对应一个或多个 NFA 状态子集。同一子集按声明顺序选出接收类别，继续读取时仍保留整个子集的转移。化简先按接收类别分组，非接收态单独分组，再按各字符的目标组细分至稳定。缺边表示停止，与转入非接收态不同。例如 `!` 尚未接收，但仍能继续读取 `=`。
+
+`skip` 按类别生效。若同一类别在不同接收状态分别选中了 `keep` 和 `skip` 规则，生成器在声明靠后的规则行报告 `lexer_gen` 错误。
+
+[固定示例表](../tests/fixtures/micro/dfa.json) 中，从状态 0 读 `int` 到达状态 4，继续读 `x` 到达状态 2。由同一份规则生成的表可能使用不同编号，两者都应将 `intx` 识别为一个 `IDENT`。
 
 | 字段 | Python 类型 | 含义 |
 | --- | --- | --- |
