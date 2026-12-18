@@ -57,6 +57,36 @@ JSON 文件使用 UTF-8、LF。数组保留顺序，对象按键比较。转换�
 
 `manifest.json` 的 `version` 为整数 `1`。`lex_sha256`、`grammar_sha256`、`dfa_sha256`、`slr_sha256` 分别记录两个输入文件和两个表文件的原始字节摘要，采用小写十六进制。加载时核对版本、两张表的摘要和结构。编译阶段无需访问原始规则。
 
+### NFA
+
+NFA 是生成器内部的中间结果。`lexer_gen.parse_rules(lex_text)` 按声明顺序逐条读取 `LexRule`。`lexer_gen.build_nfa(lex_text)` 接收同一份规则文本，解析正规式并构造 NFA。规则格式错误或整条规则能匹配空串时，抛出阶段为 `lexer_gen` 的 `CompileError`。
+
+| 字段 | Python 类型 | 含义 |
+| --- | --- | --- |
+| `start` | `int` | 统一起点，经 ε 边到达各规则入口 |
+| `edges` | `dict[int, dict[str, set[int]]]` | 按状态和单个字符查目标集合，缺少字符键表示无转移 |
+| `epsilon` | `dict[int, set[int]]` | 无需读取字符即可直接到达的状态 |
+| `accept` | `dict[int, LexRule]` | 接收态对应的原始规则 |
+
+`LexRule` 保留 `kind`、`mode`、`pattern`。`line` 和 `column` 从 1 开始，定位到正规式首字符。`priority` 从 0 开始，数值越小，声明越靠前。确定化时，同一子集内有多个接收态才需要比较优先级。
+
+用 [micro 规则](../tests/fixtures/micro/rules.lex) 逐字读入 `intx`。`move` 只走一次字符边，`epsilon_closure` 包含出发状态，返回可作为子集索引的 `frozenset`。
+
+```python
+from pathlib import Path
+
+from minic.lexer_gen import build_nfa
+
+text = Path("tests/fixtures/micro/rules.lex").read_text(encoding="utf-8")
+nfa = build_nfa(text)
+states = nfa.epsilon_closure({nfa.start})
+for char in "int":
+    states = nfa.epsilon_closure(nfa.move(states, char))
+assert {nfa.accept[s].kind for s in states if s in nfa.accept} == {"int", "IDENT"}
+states = nfa.epsilon_closure(nfa.move(states, "x"))
+assert {nfa.accept[s].kind for s in states if s in nfa.accept} == {"IDENT"}
+```
+
 ### DFA
 
 [示例表](../tests/fixtures/micro/dfa.json) 中，从状态 0 读 `int` 到达状态 4，继续读 `x` 到达状态 2。完整输入 `intx` 的结果是一个 `IDENT`。
