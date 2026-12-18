@@ -157,3 +157,50 @@ def test_augmented_symbol_terminal_collision():
     assert diagnostic["stage"] == "parser_gen"
     assert diagnostic["line"] == 1
     assert "S'" in diagnostic["message"]
+
+
+def test_full_grammar_directives():
+    grammar = load_grammar(FULL_GRAMMAR)
+    assert len(grammar.directives) == 1
+    directive = grammar.directives[0]
+    assert (directive.number, directive.lookahead, directive.action) == (16, "else", "shift")
+
+
+def test_augmented_lhs_and_rules_by_lhs():
+    grammar = load_grammar(FULL_GRAMMAR)
+    assert grammar.augmented_lhs == "S'"
+    assert [rule.number for rule in grammar.rules_by_lhs["Expr"]] == [21]
+    assert [rule.number for rule in grammar.rules_by_lhs["AddExpr"]] == [29, 30, 31]
+    assert [rule.number for rule in grammar.rules_by_lhs["Term"]] == [32, 33, 34]
+    assert [rule.number for rule in grammar.rules_by_lhs["Factor"]] == [35, 36, 37]
+    grouped = {rule.number for rules in grammar.rules_by_lhs.values() for rule in rules}
+    assert grouped == set(grammar.rules)
+
+
+@pytest.mark.parametrize(
+    ("number", "lhs", "rhs"),
+    [
+        (21, "Expr", ["RelExpr"]),
+        (22, "RelExpr", ["AddExpr", "<", "AddExpr"]),
+        (23, "RelExpr", ["AddExpr", ">", "AddExpr"]),
+        (24, "RelExpr", ["AddExpr", "==", "AddExpr"]),
+        (25, "RelExpr", ["AddExpr", "!=", "AddExpr"]),
+        (26, "RelExpr", ["AddExpr", "<=", "AddExpr"]),
+        (27, "RelExpr", ["AddExpr", ">=", "AddExpr"]),
+        (28, "RelExpr", ["AddExpr"]),
+        (29, "AddExpr", ["AddExpr", "+", "Term"]),
+        (30, "AddExpr", ["AddExpr", "-", "Term"]),
+        (31, "AddExpr", ["Term"]),
+        (32, "Term", ["Term", "*", "Factor"]),
+        (33, "Term", ["Term", "/", "Factor"]),
+        (34, "Term", ["Factor"]),
+        (35, "Factor", ["IDENT"]),
+        (36, "Factor", ["NUMBER"]),
+        (37, "Factor", ["(", "Expr", ")"]),
+    ],
+)
+def test_expression_rules_numbering(number, lhs, rhs):
+    grammar = load_grammar(FULL_GRAMMAR)
+    rule = grammar.rules[number]
+    assert rule.lhs == lhs
+    assert rule.rhs == rhs
