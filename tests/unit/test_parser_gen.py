@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
-from minic.common import CompileError
+from minic.common import CompileError, slr_from_dict, table_to_dict
+from minic.parser_gen import generate
 from minic.parser_gen.grammar import load_grammar
+from minic.parser_gen.items import canonical_collection
 from minic.parser_gen.sets import compute_sets, first_sets, follow_sets, nullable_set
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -204,3 +207,151 @@ def test_expression_rules_numbering(number, lhs, rhs):
     rule = grammar.rules[number]
     assert rule.lhs == lhs
     assert rule.rhs == rhs
+
+
+# --- T08 LR(0) 项目集规范族 ---
+
+
+def test_micro_canonical_collection():
+    grammar = load_grammar(MICRO_GRAMMAR)
+    states, transitions = canonical_collection(grammar)
+    assert len(states) == 5
+    # 沿 int -> IDENT -> ; 到达第 1 条完成项目
+    state = transitions[(0, "int")]
+    state = transitions[(state, "IDENT")]
+    state = transitions[(state, ";")]
+    assert any(item.number == 1 and item.dot == 3 for item in states[state])
+    # 从初态沿 S 到达增广完成项目
+    accept_state = transitions[(0, "S")]
+    assert any(item.number == 0 and item.dot == 1 for item in states[accept_state])
+
+
+def test_full_grammar_initial_state_contains_epsilon_rule():
+    grammar = load_grammar(FULL_GRAMMAR)
+    states, _ = canonical_collection(grammar)
+    assert any(item.number == 4 and item.dot == 0 for item in states[0])
+
+
+def test_full_grammar_no_epsilon_or_eof_transitions():
+    grammar = load_grammar(FULL_GRAMMAR)
+    _, transitions = canonical_collection(grammar)
+    moved = {symbol for _, symbol in transitions}
+    assert grammar.epsilon not in moved
+    assert "EOF" not in moved
+
+
+def test_full_grammar_state_count():
+    grammar = load_grammar(FULL_GRAMMAR)
+    states, _ = canonical_collection(grammar)
+    assert len(states) == 77
+
+
+def test_canonical_collection_deterministic():
+    grammar = load_grammar(FULL_GRAMMAR)
+    a = canonical_collection(grammar)
+    b = canonical_collection(grammar)
+    assert a == b
+
+
+# --- T09 SLR(1) 分析表生成 ---
+
+
+def _drive_actions(tokens, table):
+    """按表驱动一遍，返回动作序列。tokens 末项为 EOF。"""
+    actions = []
+    state = table.start
+    stack = [state]
+    position = 0
+    while True:
+        action = table.action[state][tokens[position]["kind"]]
+        actions.append(action)
+        if action == "acc":
+            return actions
+        if action.startswith("s"):
+            state = int(action[1:])
+            stack.append(state)
+            position += 1
+        else:
+            rule = table.rules[int(action[1:])]
+            if rule["rhs"]:
+                del stack[-len(rule["rhs"]) :]
+            state = table.goto[stack[-1]][rule["lhs"]]
+            stack.append(state)
+
+
+def test_micro_table_recognizes_declaration():
+    table = generate(MICRO_GRAMMAR)
+    tokens = [
+        {"kind": "int", "lexeme": "int", "line": 1, "column": 1},
+        {"kind": "IDENT", "lexeme": "x", "line": 1, "column": 5},
+        {"kind": ";", "lexeme": ";", "line": 1, "column": 6},
+        {"kind": "EOF", "lexeme": "", "line": 1, "column": 7},
+    ]
+    actions = _drive_actions(tokens, table)
+    assert [action[0] for action in actions] == ["s", "s", "s", "r", "a"]
+    assert actions[3] == "r1"
+
+
+def test_full_table_single_shift_reduce_conflict():
+    table = generate(FULL_GRAMMAR)
+    assert len(table.resolutions) == 1
+    resolution = table.resolutions[0]
+    assert resolution["lookahead"] == "else"
+    assert "r16" in resolution["candidates"]
+    shift = next(c for c in resolution["candidates"] if c.startswith("s"))
+    assert resolution["chosen"] == shift
+    assert table.action[resolution["state"]]["else"] == shift
+    assert "16" in resolution["reason"]
+    assert "else" in resolution["reason"]
+    assert "shift" in resolution["reason"]
+
+
+def test_full_table_without_resolve_fails():
+    text = FULL_GRAMMAR.replace("@resolve 16 else shift\n", "")
+    with pytest.raises(CompileError) as excinfo:
+        generate(text)
+    diagnostic = excinfo.value.diagnostic
+    assert diagnostic["stage"] == "parser_gen"
+    assert "16" in diagnostic["message"]
+    assert "else" in diagnostic["message"]
+
+
+def test_full_table_swapped_rules_keeps_shift():
+    lines = FULL_GRAMMAR.splitlines()
+    i16 = next(i for i, line in enumerate(lines) if line.strip().startswith("(16)"))
+    i17 = next(i for i, line in enumerate(lines) if line.strip().startswith("(17)"))
+    lines[i16], lines[i17] = lines[i17], lines[i16]
+    table = generate("\n".join(lines) + "\n")
+    assert len(table.resolutions) == 1
+    assert table.resolutions[0]["chosen"].startswith("s")
+
+
+def test_empty_program_accept_chain_states():
+    # 空程序只经 r4 -> r2 -> r1 -> acc：沿 StatementList、Program、S 依次
+    # 迁移的状态上，EOF 分别给出 r4、r2、r1 与 acc
+    grammar = load_grammar(FULL_GRAMMAR)
+    states, transitions = canonical_collection(grammar)
+    table = generate(FULL_GRAMMAR)
+    state_a = transitions[(0, "StatementList")]
+    state_p = transitions[(0, "Program")]
+    state_s = transitions[(0, "S")]
+    assert table.action[0]["EOF"] == "r4"
+    assert table.action[state_a]["EOF"] == "r2"
+    assert table.action[state_p]["EOF"] == "r1"
+    assert table.action[state_s]["EOF"] == "acc"
+    assert any(item.number == 2 and item.dot == 1 for item in states[state_a])
+    assert all(res["lookahead"] == "else" for res in table.resolutions)
+
+
+def test_json_roundtrip_keeps_rule_numbers():
+    table = generate(FULL_GRAMMAR)
+    restored = slr_from_dict(json.loads(json.dumps(table_to_dict(table))))
+    assert restored == table
+    reduce_numbers = {
+        int(action[1:])
+        for row in table.action.values()
+        for action in row.values()
+        if action.startswith("r")
+    }
+    assert all(number in table.rules for number in reduce_numbers)
+    assert 0 not in reduce_numbers
