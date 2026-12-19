@@ -1,13 +1,18 @@
-"""从规则文件到 NFA，检查完整输入命中的全部规则。"""
+"""检查 NFA 候选、DFA 的同长优先级和化简前后的转移行为。"""
 
 from __future__ import annotations
 
+import json
+from collections import deque
 from pathlib import Path
 
 import pytest
 
-from minic.common import CompileError
+from minic import lexer_gen
+from minic.common import DFA, CompileError, dfa_from_dict, table_to_dict
 from minic.lexer_gen import NFA, LexRule, build_nfa, parse_rules
+from minic.lexer_gen.dfa import minimize
+from minic.lexer_gen.generator import _build_dfas
 
 ROOT = Path(__file__).resolve().parents[2]
 FULL = (ROOT / "specs/mini-c.lex").read_text(encoding="utf-8")
@@ -162,3 +167,134 @@ def test_malformed_pattern_points_into_original_line(
     error = caught.value.diagnostic
     assert error["stage"] == "lexer_gen"
     assert (error["line"], error["column"], error["found"]) == (4, 13 + offset, found)
+
+
+def walk(dfa: DFA, word: str) -> int | None:
+    state = dfa.start
+    for char in word:
+        row = dfa.edges.get(state, {})
+        if char not in row:
+            return None
+        state = row[char]
+    return state
+
+
+def output(dfa: DFA, word: str) -> str | None:
+    state = walk(dfa, word)
+    return None if state is None else dfa.accept.get(state)
+
+
+def assert_equivalent(left: DFA, right: DFA) -> None:
+    """同步遍历两张表，核对所有可达前缀的类别、跳过行为和缺边。"""
+    todo = deque([(left.start, right.start)])
+    seen: set[tuple[int, int]] = set()
+    while todo:
+        a, b = todo.popleft()
+        if (a, b) in seen:
+            continue
+        seen.add((a, b))
+        kind = left.accept.get(a)
+        assert kind == right.accept.get(b)
+        if kind is not None:
+            assert (kind in left.skip) == (kind in right.skip)
+        first, second = left.edges.get(a, {}), right.edges.get(b, {})
+        assert first.keys() == second.keys()
+        todo.extend((first[c], second[c]) for c in first)
+
+
+def test_keyword_priority_does_not_stop_longer_matches() -> None:
+    table = lexer_gen.generate(MICRO)
+    assert [output(table, w) for w in ("i", "in", "int", "intx")] == [
+        "IDENT",
+        "IDENT",
+        "int",
+        "IDENT",
+    ]
+    ws, keyword, ident, semi = MICRO.splitlines()
+    swapped = lexer_gen.generate("\n".join([ws, ident, keyword, semi]))
+    assert output(swapped, "int") == "IDENT"
+    assert output(swapped, "intx") == "IDENT"
+    reference = (ROOT / "tests/fixtures/micro/dfa.json").read_text(encoding="utf-8")
+    assert_equivalent(table, dfa_from_dict(json.loads(reference)))
+
+
+def test_full_dfa_preserves_operator_prefixes_and_skip() -> None:
+    table = lexer_gen.generate(FULL)
+    assert table.start not in table.accept
+    assert table.skip == ["WS"]
+    assert output(table, "\n \t") == "WS"
+    for word in ("=", "==", "<", "<=", ">", ">=", "!="):
+        assert output(table, word) == word
+    assert walk(table, "!") is not None
+    assert output(table, "!") is None
+    assert walk(table, "!x") is None
+    assert output(table, "int") == "int"
+    assert output(table, "intValue") == "IDENT"
+    assert output(table, "007") == "NUMBER"
+    assert dfa_from_dict(json.loads(json.dumps(table_to_dict(table)))) == table
+
+
+def test_minimal_pair_has_one_shared_accepting_state_and_no_sink() -> None:
+    before, table = _build_dfas("PAIR keep ab|ac")
+    assert len(before.edges) == 4
+    assert table.start == 0
+    assert table.edges == {0: {"a": 1}, 1: {"b": 2, "c": 2}, 2: {}}
+    assert table.accept == {2: "PAIR"}
+    assert walk(table, "aa") is None
+
+
+def test_refinement_propagates_distinctions_back_to_earlier_states() -> None:
+    table = lexer_gen.generate("X keep axxy|bxxz|cxxy")
+    assert walk(table, "a") == walk(table, "c") != walk(table, "b")
+    assert output(table, "cxxy") == "X"
+    assert walk(table, "cxxz") is None
+    assert output(table, "bxxz") == "X"
+
+
+def test_slide_103_competing_rules_keep_the_next_transition() -> None:
+    table = lexer_gen.generate("A keep a\nABB keep abb\nRUN keep a*bb*")
+    assert [output(table, w) for w in ("a", "ab", "abb", "abbb")] == ["A", "RUN", "ABB", "RUN"]
+
+
+@pytest.mark.parametrize("text", [MICRO, FULL, "PAIR keep ab|ac", "X keep (a*)*b"])
+def test_minimized_dfa_preserves_every_reachable_prefix(text: str) -> None:
+    before, after = _build_dfas(text)
+    assert_equivalent(before, after)
+    assert after == lexer_gen.generate(text)
+    assert len(after.edges) <= len(before.edges)
+    assert minimize(after) == after
+
+
+def test_priority_resolves_shadowed_rules_before_deciding_skip() -> None:
+    table = lexer_gen.generate("X keep a\nX skip a\nWS skip b\nWS skip c")
+    assert output(table, "a") == "X"
+    assert table.skip == ["WS"]
+    assert output(table, "c") == "WS"
+
+
+def test_one_kind_cannot_be_both_kept_and_skipped_in_the_table() -> None:
+    with pytest.raises(CompileError) as caught:
+        lexer_gen.generate("X keep a\n# comment\nX skip b")
+    error = caught.value.diagnostic
+    assert (error["stage"], error["line"], error["found"]) == ("lexer_gen", 3, "X")
+
+
+def test_generate_preserves_rule_diagnostics() -> None:
+    with pytest.raises(CompileError, match="空串") as caught:
+        lexer_gen.generate("A keep a\nB skip b*")
+    assert caught.value.diagnostic["line"] == 2
+
+
+def test_minimize_accepts_sparse_tables_and_ignores_unreachable_states() -> None:
+    # 与 micro 样表一样，无出边的终态可以省略整行。
+    sparse = DFA(start=5, edges={5: {"a": 8}, 7: {"b": 7}}, accept={8: "A"}, skip=[])
+    assert minimize(sparse) == DFA(start=0, edges={0: {"a": 1}, 1: {}}, accept={1: "A"}, skip=[])
+
+
+def test_minimization_distinguishes_missing_edge_from_nonaccepting_target() -> None:
+    table = lexer_gen.generate("X keep a|b|acde")
+    assert output(table, "a") == output(table, "b") == "X"
+    assert walk(table, "ac") is not None
+    assert output(table, "ac") is None
+    assert walk(table, "bc") is None
+    assert output(table, "acde") == "X"
