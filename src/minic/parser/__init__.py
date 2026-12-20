@@ -1,1 +1,5 @@
-"""按 SLR 表归约 Token，构造具体语法树。"""
+"""语法分析运行器：按分析表驱动移进-归约，输出 CST。"""
+
+from minic.parser.driver import parse
+
+__all__ = ["parse"]
