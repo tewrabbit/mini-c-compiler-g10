@@ -40,21 +40,32 @@ class _Emitter:
         self.quads.append({"op": "=", "arg1": value, "arg2": None, "result": target})
 
     def _value(self, node: AST) -> str:
-        kind = node["kind"]
-        if kind in ("Identifier", "Number"):
-            if node["value"] is None:
-                raise _error(f"{kind} 节点缺少值")
-            return node["value"]
-        if kind == "Binary":
-            left = self._value(node["children"][0])
-            right = self._value(node["children"][1])
-            op = node["value"]
-            if op is None:
+        pending = [(node, False)]
+        values: list[str] = []
+        while pending:
+            current, expanded = pending.pop()
+            kind, value = current["kind"], current["value"]
+            if kind in ("Identifier", "Number"):
+                if value is None:
+                    raise _error(f"{kind} 节点缺少值")
+                values.append(value)
+                continue
+            if kind != "Binary":
+                raise _error(f"IR 暂不支持 {kind} 表达式")
+            if not expanded:
+                # 逆序入栈，按左、右、根的顺序生成四元式。
+                pending.append((current, True))
+                pending.append((current["children"][1], False))
+                pending.append((current["children"][0], False))
+                continue
+            if value is None:
                 raise _error("二元表达式缺少运算符")
+            right = values.pop()
+            left = values.pop()
             result = self._new_temp()
-            self.quads.append({"op": op, "arg1": left, "arg2": right, "result": result})
-            return result
-        raise _error(f"IR 暂不支持 {kind} 表达式")
+            self.quads.append({"op": value, "arg1": left, "arg2": right, "result": result})
+            values.append(result)
+        return values.pop()
 
     def _new_temp(self) -> str:
         self._temps += 1

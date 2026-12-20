@@ -84,6 +84,19 @@ def test_subtraction_order() -> None:
     ]
 
 
+def test_long_left_associative_sum() -> None:
+    expr = number("1")
+    for _ in range(1199):
+        expr = binary("+", expr, number("1"))
+
+    quads = emit(program(write(expr)))
+
+    assert len(quads) == 1200
+    assert quads[0] == {"op": "+", "arg1": "1", "arg2": "1", "result": "%t1"}
+    assert quads[-2] == {"op": "+", "arg1": "%t1198", "arg2": "1", "result": "%t1199"}
+    assert quads[-1] == {"op": "write", "arg1": "%t1199", "arg2": None, "result": None}
+
+
 def test_parenthesized_addition_before_multiplication() -> None:
     tree = program(write(binary("*", binary("+", number("2"), number("3")), number("4"))))
 
