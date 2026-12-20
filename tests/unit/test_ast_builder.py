@@ -23,18 +23,87 @@ def node(rule: int, *children: Any) -> dict[str, Any]:
     return {"rule": rule, "children": list(children)}
 
 
-def program(statement: Any) -> dict[str, Any]:
-    return node(1, node(2, node(3, statement, node(4))))
+def statement_list(*statements: Any) -> dict[str, Any]:
+    result = node(4)
+    for statement in reversed(statements):
+        result = node(3, statement, result)
+    return result
+
+
+def program(*statements: Any) -> dict[str, Any]:
+    return node(1, node(2, statement_list(*statements)))
 
 
 def empty_program() -> dict[str, Any]:
-    return node(1, node(2, node(4)))
+    return program()
 
 
-def write_statement(expression: Any, close_index: int) -> dict[str, Any]:
+def block_statement(open_index: int, statements: list[Any], close_index: int) -> dict[str, Any]:
+    return node(11, node(15, leaf(open_index), statement_list(*statements), leaf(close_index)))
+
+
+def if_statement(
+    if_index: int,
+    condition: Any,
+    close_paren_index: int,
+    then_branch: Any,
+    else_index: int | None = None,
+    else_branch: Any = None,
+) -> dict[str, Any]:
+    children = [
+        leaf(if_index),
+        leaf(if_index + 1),
+        condition,
+        leaf(close_paren_index),
+        then_branch,
+    ]
+    if else_branch is not None:
+        children += [leaf(else_index), else_branch]
+        return node(7, node(17, *children))
+    return node(7, node(16, *children))
+
+
+def while_statement(
+    while_index: int, condition: Any, close_paren_index: int, body: Any
+) -> dict[str, Any]:
+    return node(
+        8,
+        node(
+            18,
+            leaf(while_index),
+            leaf(while_index + 1),
+            condition,
+            leaf(close_paren_index),
+            body,
+        ),
+    )
+
+
+def read_statement(read_index: int, ident_index: int, close_paren_index: int) -> dict[str, Any]:
+    return node(
+        9,
+        node(
+            19,
+            leaf(read_index),
+            leaf(read_index + 1),
+            leaf(ident_index),
+            leaf(close_paren_index),
+            leaf(close_paren_index + 1),
+        ),
+    )
+
+
+def write_statement(expression: Any, close_index: int, write_index: int = 0) -> dict[str, Any]:
     return node(
         10,
-        node(20, leaf(0), leaf(1), expression, leaf(close_index), leaf(close_index + 1)),
+        node(
+            20,
+            leaf(write_index),
+            leaf(write_index + 1),
+            expression,
+            leaf(close_index),
+            leaf(close_index + 1),
+        ),
     )
 
 
@@ -62,6 +131,18 @@ def expression_from_add(add: Any) -> dict[str, Any]:
 
 def expression_from_term(term: Any) -> dict[str, Any]:
     return node(21, node(28, node(31, term)))
+
+
+def identifier_factor(index: int) -> dict[str, Any]:
+    return node(35, leaf(index))
+
+
+def identifier_term(index: int) -> dict[str, Any]:
+    return node(34, identifier_factor(index))
+
+
+def identifier_add(index: int) -> dict[str, Any]:
+    return node(31, identifier_term(index))
 
 
 def test_smoke_ast() -> None:
@@ -236,3 +317,191 @@ def test_arithmetic_rules(rule: int, operator: str) -> None:
     assert result["value"] == operator
     assert result["at"] == 3
     assert [child["value"] for child in result["children"]] == ["1", "2"]
+
+
+def test_nearest_else() -> None:
+    tokens_data = tokens(
+        [
+            ("int", "int"),
+            ("IDENT", "a"),
+            ("=", "="),
+            ("NUMBER", "1"),
+            (";", ";"),
+            ("if", "if"),
+            ("(", "("),
+            ("IDENT", "a"),
+            (")", ")"),
+            ("if", "if"),
+            ("(", "("),
+            ("IDENT", "a"),
+            (">", ">"),
+            ("NUMBER", "2"),
+            (")", ")"),
+            ("write", "write"),
+            ("(", "("),
+            ("NUMBER", "8"),
+            (")", ")"),
+            (";", ";"),
+            ("else", "else"),
+            ("write", "write"),
+            ("(", "("),
+            ("NUMBER", "9"),
+            (")", ")"),
+            (";", ";"),
+        ]
+    )
+    declaration = node(
+        5,
+        node(
+            13,
+            leaf(0),
+            leaf(1),
+            leaf(2),
+            expression_from_term(number_term(3)),
+            leaf(4),
+        ),
+    )
+    condition = node(21, node(23, identifier_add(11), leaf(12), number_add(13)))
+    inner = if_statement(
+        9,
+        condition,
+        14,
+        write_statement(expression_from_term(number_term(17)), 18, 15),
+        20,
+        write_statement(expression_from_term(number_term(23)), 24, 21),
+    )
+    outer = if_statement(5, expression_from_term(identifier_term(7)), 8, inner)
+
+    tree = build(program(declaration, outer), tokens_data)
+    outer_if = tree["children"][1]
+
+    assert outer_if["kind"] == "If"
+    assert outer_if["at"] == 5
+    assert len(outer_if["children"]) == 2
+    condition_node, inner_if = outer_if["children"]
+    assert condition_node["kind"] == "Identifier"
+    assert condition_node["at"] == 7
+    assert inner_if["kind"] == "If"
+    assert inner_if["at"] == 9
+    assert len(inner_if["children"]) == 3
+    comparison, then_branch, else_branch = inner_if["children"]
+    assert comparison["kind"] == "Binary"
+    assert comparison["value"] == ">"
+    assert comparison["at"] == 12
+    assert then_branch["kind"] == "Write"
+    assert then_branch["at"] == 15
+    assert then_branch["children"][0]["value"] == "8"
+    assert else_branch["kind"] == "Write"
+    assert else_branch["at"] == 21
+    assert else_branch["children"][0]["value"] == "9"
+
+
+def test_blocks() -> None:
+    tokens_data = tokens(
+        [
+            ("{", "{"),
+            ("}", "}"),
+            ("{", "{"),
+            ("int", "int"),
+            ("IDENT", "x"),
+            (";", ";"),
+            ("{", "{"),
+            ("IDENT", "x"),
+            ("=", "="),
+            ("NUMBER", "1"),
+            (";", ";"),
+            ("}", "}"),
+            ("write", "write"),
+            ("(", "("),
+            ("IDENT", "x"),
+            (")", ")"),
+            (";", ";"),
+            ("}", "}"),
+        ]
+    )
+    assignment = node(
+        6,
+        node(14, leaf(7), leaf(8), expression_from_term(number_term(9)), leaf(10)),
+    )
+    inner_block = block_statement(6, [assignment], 11)
+    declaration = node(5, node(12, leaf(3), leaf(4), leaf(5)))
+    write = write_statement(expression_from_term(identifier_term(14)), 15, 12)
+    second_block = block_statement(2, [declaration, inner_block, write], 17)
+
+    tree = build(program(block_statement(0, [], 1), second_block), tokens_data)
+
+    assert [child["kind"] for child in tree["children"]] == ["Block", "Block"]
+    empty_block, outer_block = tree["children"]
+    assert empty_block == {"kind": "Block", "value": None, "at": 0, "children": []}
+    assert outer_block["at"] == 2
+    assert [child["kind"] for child in outer_block["children"]] == ["VarDecl", "Block", "Write"]
+    nested_block = outer_block["children"][1]
+    assert nested_block["at"] == 6
+    assert nested_block["children"][0]["kind"] == "Assign"
+    assert nested_block["children"][0]["at"] == 7
+    assert nested_block["children"][0]["children"][0]["value"] == "1"
+
+
+def test_while_body_is_read() -> None:
+    tokens_data = tokens(
+        [
+            ("while", "while"),
+            ("(", "("),
+            ("IDENT", "x"),
+            (")", ")"),
+            ("read", "read"),
+            ("(", "("),
+            ("IDENT", "x"),
+            (")", ")"),
+            (";", ";"),
+        ]
+    )
+    loop = while_statement(
+        0,
+        expression_from_term(identifier_term(2)),
+        3,
+        read_statement(4, 6, 7),
+    )
+
+    tree = build(program(loop), tokens_data)
+    loop_node = tree["children"][0]
+
+    assert loop_node["kind"] == "While"
+    assert loop_node["at"] == 0
+    assert len(loop_node["children"]) == 2
+    condition, body = loop_node["children"]
+    assert condition["kind"] == "Identifier"
+    assert condition["at"] == 2
+    assert body == {"kind": "Read", "value": "x", "at": 4, "children": []}
+
+
+def test_if_with_empty_block() -> None:
+    tokens_data = tokens(
+        [
+            ("if", "if"),
+            ("(", "("),
+            ("IDENT", "x"),
+            (")", ")"),
+            ("{", "{"),
+            ("}", "}"),
+        ]
+    )
+    branch = if_statement(
+        0,
+        expression_from_term(identifier_term(2)),
+        3,
+        block_statement(4, [], 5),
+    )
+
+    tree = build(program(branch), tokens_data)
+    if_node = tree["children"][0]
+
+    assert if_node["kind"] == "If"
+    assert if_node["at"] == 0
+    assert len(if_node["children"]) == 2
+    assert if_node["children"][1] == {
+        "kind": "Block",
+        "value": None,
+        "at": 4,
+        "children": [],
+    }

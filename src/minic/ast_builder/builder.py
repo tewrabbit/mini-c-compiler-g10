@@ -60,6 +60,45 @@ def _convert(cst: CST | Leaf, tokens: list[Token]) -> AST:
             _token_index(_child(cst, 0)),
             [_convert(_child(cst, 2), tokens)],
         )
+    if rule == 15:
+        return _make(
+            "Block",
+            None,
+            _token_index(_child(cst, 0)),
+            _statement_list(_child(cst, 1), tokens),
+        )
+    if rule == 16:
+        return _make(
+            "If",
+            None,
+            _token_index(_child(cst, 0)),
+            [_convert(_child(cst, 2), tokens), _convert(_child(cst, 4), tokens)],
+        )
+    if rule == 17:
+        return _make(
+            "If",
+            None,
+            _token_index(_child(cst, 0)),
+            [
+                _convert(_child(cst, 2), tokens),
+                _convert(_child(cst, 4), tokens),
+                _convert(_child(cst, 6), tokens),
+            ],
+        )
+    if rule == 18:
+        return _make(
+            "While",
+            None,
+            _token_index(_child(cst, 0)),
+            [_convert(_child(cst, 2), tokens), _convert(_child(cst, 4), tokens)],
+        )
+    if rule == 19:
+        return _make(
+            "Read",
+            _lexeme(cst, 2, tokens),
+            _token_index(_child(cst, 0)),
+            [],
+        )
     if rule == 20:
         return _make(
             "Write",
