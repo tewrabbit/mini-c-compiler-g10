@@ -17,6 +17,7 @@
 | `ir.format_text` | `quads: list[Quad]` | `str` |
 | `visualization.render_svg` | `root: AST` | `str` |
 | `cli.main` | `argv: list[str]`，不含程序名 | [退出码](architecture.md#cli) |
+| `cli.tables.load_tables` | `directory: Path` | 校验后返回 `tuple[DFA, SLRTable]` |
 
 ### 公共类型与表转换
 
@@ -56,6 +57,19 @@ JSON 文件使用 UTF-8、LF。数组保留顺序，对象按键比较。转换�
 ## 分析表
 
 `manifest.json` 的 `version` 为整数 `1`。`lex_sha256`、`grammar_sha256`、`dfa_sha256`、`slr_sha256` 分别记录两个输入文件和两个表文件的原始字节摘要，采用小写十六进制。加载时核对版本、两张表的摘要和结构。编译阶段无需访问原始规则。
+
+用 micro 规则生成一组表，再从另一个进程加载。输出目录须为空或尚未创建。
+
+```console
+python -m minic generate --lex tests/fixtures/micro/rules.lex --grammar tests/fixtures/micro/rules.cfg --out generated/micro
+python -c "from pathlib import Path; from minic.cli.tables import load_tables; dfa, slr = load_tables(Path('generated/micro')); print(slr.rules[1])"
+```
+
+第二条命令应输出 `{'lhs': 'S', 'rhs': ['int', 'IDENT', ';']}`。
+
+写表前和加载时都检查状态、归约目标和冲突记录。只有从 DFA 起点可达且未标为 `skip` 的接收类别才计入终结符覆盖。缺少类别时，诊断列出引用它的产生式编号，修正规则后可用原命令重试。
+
+生成器回读两张表并核对摘要，最后将写好的清单重命名为 `manifest.json`。加载时，格式或内容错误抛出 `CompileError`（`load`），文件读写错误抛出 `OSError`。
 
 ### NFA
 
