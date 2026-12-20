@@ -9,11 +9,7 @@
 同一个表位出现多个动作就是冲突：
 - 移进-归约冲突必须用 @resolve 声明，按声明选 shift 或 reduce，
   并把候选、选择和理由记进 resolutions；没声明就报错。
-- 归约-归约冲突没有公认取舍，这里跟 yacc 一样取编号小的产生式，
-  不记 resolutions。mini-C 其实没有这种冲突——空程序的 r4 归约在
-  状态 0，r2 归约在只有 Program -> StatementList· 的状态 15，两者
-  不在同一格，所以 EOF 上自然走 r4 -> r2 -> r1 -> acc。这个分支
-  只是给别的文法兜底。
+- 其他冲突直接报告全部候选，不能按产生式编号默认选择。
 """
 
 from __future__ import annotations
@@ -28,6 +24,7 @@ _STAGE = "parser_gen"
 
 
 def _conflict_error(state: int, lookahead: str, candidates: list[str]) -> CompileError:
+    message = f"未解决的 SLR 冲突：状态 {state}，向前看符号 {lookahead}，候选动作 {candidates}"
     return CompileError(
         {
             "stage": _STAGE,
@@ -35,25 +32,18 @@ def _conflict_error(state: int, lookahead: str, candidates: list[str]) -> Compil
             "column": None,
             "found": None,
             "expected": [],
-            "message": (
-                f"未声明的移进-归约冲突：状态 {state}，向前看符号 {lookahead}，"
-                f"候选动作 {candidates}。请在文法中用 @resolve 指令声明"
-            ),
+            "message": message,
         }
     )
 
 
 def _resolve(
     grammar: Grammar, state: int, lookahead: str, candidates: list[str]
-) -> tuple[str, str | None]:
-    """在冲突候选里选出动作，返回 (chosen, reason)。
-
-    reason 为 None 表示默认取舍（归约-归约冲突取编号较小者），
-    不记入 resolutions。
-    """
+) -> tuple[str, str]:
+    """一条 @resolve 只能解决一个移进与一个归约之间的冲突。"""
     shifts = [c for c in candidates if c.startswith("s")]
     reduces = [c for c in candidates if c.startswith("r")]
-    if shifts and reduces:
+    if len(candidates) == 2 and shifts and reduces:
         matches = [
             directive
             for directive in grammar.directives
@@ -71,8 +61,7 @@ def _resolve(
             f"候选 {candidates}，选择 {chosen}"
         )
         return chosen, reason
-    # 归约-归约冲突：默认取编号较小的产生式
-    return min(reduces, key=lambda candidate: int(candidate[1:])), None
+    raise _conflict_error(state, lookahead, candidates)
 
 
 def generate(grammar_text: str) -> SLRTable:
@@ -112,16 +101,15 @@ def generate(grammar_text: str) -> SLRTable:
                 chosen = candidates[0]
             else:
                 chosen, reason = _resolve(grammar, state_index, lookahead, candidates)
-                if reason is not None:
-                    resolutions.append(
-                        Resolution(
-                            state=state_index,
-                            lookahead=lookahead,
-                            candidates=candidates,
-                            chosen=chosen,
-                            reason=reason,
-                        )
+                resolutions.append(
+                    Resolution(
+                        state=state_index,
+                        lookahead=lookahead,
+                        candidates=candidates,
+                        chosen=chosen,
+                        reason=reason,
                     )
+                )
             action.setdefault(state_index, {})[lookahead] = chosen
 
     return SLRTable(

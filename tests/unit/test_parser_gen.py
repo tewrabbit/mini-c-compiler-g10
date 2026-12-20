@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -314,6 +315,28 @@ def test_full_table_without_resolve_fails():
     assert diagnostic["stage"] == "parser_gen"
     assert "16" in diagnostic["message"]
     assert "else" in diagnostic["message"]
+
+
+@pytest.mark.parametrize(
+    "grammar,lookahead,candidates",
+    [
+        ("(1) S -> A\n(2) S -> B\n(3) A -> x\n(4) B -> x", "EOF", ("r3", "r4")),
+        ("(1) S -> S\n(2) S -> x", "EOF", ("acc", "r1")),
+        (
+            "@resolve 4 y shift\n(1) S -> A y\n(2) S -> B y\n(3) S -> x y\n(4) A -> x\n(5) B -> x",
+            "y",
+            ("r4", "r5", r"s\d+"),
+        ),
+    ],
+)
+def test_unresolved_conflict_reports_all_candidates(grammar, lookahead, candidates):
+    with pytest.raises(CompileError) as excinfo:
+        generate("@start S\n" + grammar)
+    diagnostic = excinfo.value.diagnostic
+    assert diagnostic["stage"] == "parser_gen"
+    message = diagnostic["message"]
+    assert "状态" in message and lookahead in message
+    assert all(re.search(rf"\b{action}\b", message) for action in candidates)
 
 
 def test_full_table_swapped_rules_keeps_shift():
