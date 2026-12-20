@@ -11,8 +11,16 @@ def format_text(quads: list[Quad]) -> str:
         op = quad["op"]
         if op == "=":
             lines.append(f"{quad['result']} = {quad['arg1']}")
+        elif op == "read":
+            lines.append(f"read {quad['result']}")
         elif op == "write":
             lines.append(f"write {quad['arg1']}")
+        elif op == "label":
+            lines.append(f"{quad['result']}:")
+        elif op == "ifFalse":
+            lines.append(f"ifFalse {quad['arg1']} goto {quad['result']}")
+        elif op == "goto":
+            lines.append(f"goto {quad['result']}")
         elif op in _BINARY_OPS:
             lines.append(f"{quad['result']} = {quad['arg1']} {op} {quad['arg2']}")
         else:
