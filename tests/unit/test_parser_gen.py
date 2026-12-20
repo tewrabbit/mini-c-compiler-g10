@@ -8,6 +8,7 @@ import pytest
 
 from minic.common import CompileError
 from minic.parser_gen.grammar import load_grammar
+from minic.parser_gen.items import canonical_collection
 from minic.parser_gen.sets import compute_sets, first_sets, follow_sets, nullable_set
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -204,3 +205,47 @@ def test_expression_rules_numbering(number, lhs, rhs):
     rule = grammar.rules[number]
     assert rule.lhs == lhs
     assert rule.rhs == rhs
+
+
+# --- T08 LR(0) 项目集规范族 ---
+
+
+def test_micro_canonical_collection():
+    grammar = load_grammar(MICRO_GRAMMAR)
+    states, transitions = canonical_collection(grammar)
+    assert len(states) == 5
+    # 沿 int -> IDENT -> ; 到达第 1 条完成项目
+    state = transitions[(0, "int")]
+    state = transitions[(state, "IDENT")]
+    state = transitions[(state, ";")]
+    assert any(item.number == 1 and item.dot == 3 for item in states[state])
+    # 从初态沿 S 到达增广完成项目
+    accept_state = transitions[(0, "S")]
+    assert any(item.number == 0 and item.dot == 1 for item in states[accept_state])
+
+
+def test_full_grammar_initial_state_contains_epsilon_rule():
+    grammar = load_grammar(FULL_GRAMMAR)
+    states, _ = canonical_collection(grammar)
+    assert any(item.number == 4 and item.dot == 0 for item in states[0])
+
+
+def test_full_grammar_no_epsilon_or_eof_transitions():
+    grammar = load_grammar(FULL_GRAMMAR)
+    _, transitions = canonical_collection(grammar)
+    moved = {symbol for _, symbol in transitions}
+    assert grammar.epsilon not in moved
+    assert "EOF" not in moved
+
+
+def test_full_grammar_state_count():
+    grammar = load_grammar(FULL_GRAMMAR)
+    states, _ = canonical_collection(grammar)
+    assert len(states) == 77
+
+
+def test_canonical_collection_deterministic():
+    grammar = load_grammar(FULL_GRAMMAR)
+    a = canonical_collection(grammar)
+    b = canonical_collection(grammar)
+    assert a == b
