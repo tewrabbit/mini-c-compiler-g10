@@ -69,24 +69,31 @@ def tables() -> tuple[Any, Any]:
 
 # 各反例首错时的当前类别与允许的下一类别，按用例编号登记。
 _PARSE_EXPECTED: dict[str, dict[str, object]] = {
-    "chain": {"found": "<", "expected": {")", "+", "-", ";"}},
-    "comma": {"found": ",", "expected": {";", "="}},
-    "semicolon": {"found": "write", "expected": set()},
-    "paren": {"found": ";", "expected": {")"}},
-    "missing_brace": {"found": "EOF", "expected": {"}"}},
-    "orphan_else": {"found": "else", "expected": set()},
-    "unary": {"found": "-", "expected": {"(", "IDENT", "NUMBER"}},
+    "chain": {"found": "<", "expected": [")", "+", "-", ";"]},
+    "comma": {"found": ",", "expected": [";", "="]},
+    "semicolon": {
+        "found": "write",
+        "expected": ["!=", ")", "*", "+", "-", "/", ";", "<", "<=", "==", ">", ">="],
+    },
+    "paren": {"found": ";", "expected": [")"]},
+    "missing_brace": {"found": "EOF", "expected": ["}"]},
+    "orphan_else": {
+        "found": "else",
+        "expected": ["EOF", "IDENT", "if", "int", "read", "while", "write", "{", "}"],
+    },
+    "unary": {"found": "-", "expected": ["(", "IDENT", "NUMBER"]},
 }
 
 
 @pytest.mark.parametrize("record", _records("ok"), ids=[r["id"] for r in _records("ok")])
 def test_valid_case_parses_to_cst(record: dict[str, Any], tables: tuple[Any, Any]) -> None:
-    cst = _cst(record, tables)
+    dfa, slr = tables
+    tokens = scan(_source(record), dfa)
+    cst = parse(tokens, slr)
     assert cst["rule"] == 1
     leaves: list[int] = []
     _leaves(cst, leaves)
-    assert leaves == sorted(leaves)
-    assert len(leaves) == len(scan(_source(record), tables[0])) - 1
+    assert leaves == list(range(len(tokens) - 1))
 
 
 def test_rule_union_covers_all_thirty_seven(tables: tuple[Any, Any]) -> None:
@@ -156,8 +163,7 @@ def test_parse_invalid_reports_first_error(
 
     wanted = _PARSE_EXPECTED[record["id"]]
     assert diagnostic["found"] == wanted["found"]
-    if wanted["expected"]:
-        assert set(diagnostic["expected"]) == wanted["expected"]
+    assert diagnostic["expected"] == wanted["expected"]
 
 
 @pytest.mark.parametrize("record", _records("lex"), ids=[r["id"] for r in _records("lex")])
