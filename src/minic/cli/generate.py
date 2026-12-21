@@ -25,8 +25,6 @@ def _read(path: Path) -> tuple[bytes, str]:
 
 def run(args: Namespace) -> None:
     out = args.out
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
-        raise load_error(f"{out} 已存在，请指定新目录或空目录")
     lex, lex_text = _read(args.lex)
     grammar, grammar_text = _read(args.grammar)
     dfa = lexer_gen.generate(lex_text)
