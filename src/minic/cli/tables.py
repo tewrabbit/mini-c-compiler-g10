@@ -152,6 +152,8 @@ def _unique_keys(pairs: list[tuple[str, object]]) -> dict:
 
 
 def _read_json(path: Path, digest: str | None = None) -> dict:
+    if path.is_dir():
+        raise load_error(f"{path} 应为 JSON 文件，实际为目录")
     data = path.read_bytes()
     if digest is not None and sha256(data).hexdigest() != digest:
         raise load_error(f"{path} 的 SHA-256 与清单不一致")

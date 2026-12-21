@@ -37,7 +37,7 @@
 
 ```console
 python -m minic generate --lex specs/mini-c.lex --grammar specs/mini-c.cfg --out generated
-python -m minic compile tests/valid/demo.mc --tables generated --out output/demo
+python -m minic compile tests/valid/smoke.mc --tables generated --out output/smoke
 ```
 
 `generate` 先写两张表，校验通过后再写清单。`compile` 只读取清单、表和源程序。每次运行指定新的输出目录或空目录，遇到非空目录保留原文件并返回 2。
@@ -49,6 +49,10 @@ python -m minic compile tests/valid/demo.mc --tables generated --out output/demo
 | 构树 | `ast.json` | 检查运算优先级和分支归属 |
 | 翻译与绘图 | `ir.json`、`ir.txt`、`ast.svg` | 对照结构化指令、可读文本与树 |
 | 编译结束 | `diagnostics.json` | 成功为 `[]`，失败时记录首条诊断 |
+
+用 [smoke.mc](../tests/valid/smoke.mc) 检查运算顺序。可对照[参考产物](../tests/fixtures/smoke/)查看 `3 * 4` 对应的 AST 节点和第一条指令 `%t1 = 3 * 4`。绘图和翻译共用同一棵 AST，`ir.txt` 由 `ir.json` 对应的四元式序列格式化得到。
+
+用 [illegal.mc](../tests/invalid/illegal.mc) 测试词法首错，目录中只留下诊断。用 [semicolon.mc](../tests/invalid/semicolon.mc) 测试语法首错，目录中还会保留含 EOF 的完整 Token 序列。
 
 **退出码**　`0` 成功，`1` 源程序错误，`2` 参数、规则或分析表错误，`3` 文件 I/O 或渲染错误。出错时向标准错误输出诊断，保留已完成阶段的文件。编译在通过参数与表校验后才创建结果目录。写入失败时以退出码和标准错误为准。
 
