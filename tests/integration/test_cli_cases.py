@@ -18,6 +18,7 @@ from conftest import CASES, TESTS_DIR
 ROOT = TESTS_DIR.parent
 SMOKE = TESTS_DIR / "fixtures" / "smoke"
 DEMO_IR = TESTS_DIR / "fixtures" / "demo" / "ir.txt"
+PARSE_ERROR_TOKENS = TESTS_DIR / "fixtures" / "parse_error_tokens.json"
 OUTPUT_FILES = frozenset(
     {
         "tokens.json",
@@ -275,9 +276,8 @@ def _check_error(run: CompileRun, case: dict[str, Any], case_path: Path) -> None
     )
     if stage == "parse":
         tokens = _read_json(run.out / "tokens.json")
-        assert tokens and tokens[-1]["kind"] == "EOF", (
-            f"{run.context()}：语法错后应保留含 EOF 的完整 Token"
-        )
+        expected_tokens = _read_json(PARSE_ERROR_TOKENS)[case["id"]]
+        assert tokens == expected_tokens, f"{run.context()}：语法错误后保留的 Token 序列与预期不符"
 
 
 def _temporary_order(quads: list[dict[str, Any]]) -> list[str]:
