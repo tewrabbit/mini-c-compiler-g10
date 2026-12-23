@@ -6,6 +6,10 @@
 
 [系统架构](docs/architecture.md) · [模块接口](docs/interfaces.md) · [开发分工](docs/plan.md) · [测试用例](tests/README.md) · [参与开发](CONTRIBUTING.md)
 
+## 本地可视化演示
+
+在仓库根目录运行 `python demo/server.py`（Python 3.11），或在 Windows 双击 [demo/start.cmd](demo/start.cmd)。浏览器会打开本机页面，直接使用当前仓库的规则和编译器。可编辑源程序、导出 Token、AST 树图和三地址码。详见[演示与验证](demo/README.md)。
+
 ## 一条表达式的翻译
 
 [smoke.mc](tests/valid/smoke.mc) 中，乘法位于加法的右子树。三地址码先把 `3 * 4` 存入 `%t1`，再将它与 `2` 相加。

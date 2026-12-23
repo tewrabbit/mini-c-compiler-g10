@@ -1,0 +1,119 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><link rel="icon" href="data:,"><title>Mini-C · 第 10 组</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#192f44;font:17px "Microsoft YaHei",sans-serif}
+header,nav,section,.bar{display:flex;align-items:center;gap:14px}header{height:68px;background:#142b41;color:white;padding:0 2.3%}strong{font-size:24px}header span{color:#adcad9}.push{margin-left:auto}main{padding:16px 2.3%}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #bccad6;border-radius:5px;padding:8px 12px;cursor:pointer}button:hover{background:#def3f0;color:#09675e}input{width:78px}#go{background:#00756a;color:white;border:none;font-weight:bold;padding:11px 22px}
+section{align-items:stretch;margin-top:16px;height:calc(100vh - 183px);min-height:490px}article{background:white;overflow:hidden;border:1px solid #ccd6df;border-radius:8px;display:flex;flex-direction:column}#left{width:36%;background:#182f45;color:white}#right{flex:1;min-width:0}nav,.bar{min-height:56px;border-bottom:1px solid #dbe3ea;padding:0 18px}nav{gap:5px}nav button{border:0;padding:14px 12px;border-radius:0;color:#526575}nav .on{color:#006b60;border-bottom:3px solid #00897b;font-weight:bold}#left .bar{border-color:#415366;color:#b5d3e3}
+#edit{display:flex;flex:1;padding:16px 0;overflow:hidden}textarea,pre,td,code{font:18px/1.55 Consolas,monospace}textarea{color:#f2f6fc;background:none;border:0;outline:0;resize:none;width:100%;padding:0 8px;white-space:pre;tab-size:4}pre{margin:0;overflow:hidden}#nums{color:#87a4b9;min-width:42px;text-align:right;padding-right:6px}#out{padding:17px 22px;overflow:auto;flex:1}#msg{padding:12px 16px;color:#87e2d1;border-top:1px solid #415366;line-height:1.6}#msg.bad{color:#ffd59c}
+table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:6px 11px;border-bottom:1px solid #dce5eb}th{background:#eaf0f5;position:sticky;top:-17px}tr.hot,.note{background:#e0f5ee;color:#075e55}.note{padding:12px 16px;margin-bottom:14px;line-height:1.6}#out button{margin:0 8px 12px 0}#out pre{overflow:auto}h3{margin:12px 0}img{display:block;margin:auto}#stats{font-size:16px;color:#bfdde8}small{font-size:15px;color:#546b80}b{color:#007569}#out p{line-height:1.65}#out .tree{line-height:1.47}#out .ir{line-height:1.22;font-size:clamp(15px,2.15vh,20px)} @media(max-width:1190px){body,button,select,input{font-size:15px}textarea,pre,td,code{font-size:16px}nav button{padding:12px 6px}#stats{font-size:14px}header{gap:8px}}
+body{background:#f5f5f3;color:#242932}header{background:#fff;color:#191c22;border-bottom:1px solid #d3d5d8;height:60px}header strong{font:700 25px Consolas;letter-spacing:-1px;border-left:5px solid #3157bf;padding-left:12px}header span,#stats{color:#535965}button,select,input,article{border-radius:3px;border-color:#cacdd2}#go{background:#264fb9}button:hover,#out button.active{background:#edf2ff;color:#234aaa;border-color:#93a8da}section{gap:12px;height:calc(100vh - 164px)}#left{background:#20242b;border-color:#20242b}#left .bar,#msg{background:#292e36;border-color:#414751;color:#d7dbe4;font-size:16px}#msg{color:#b7dfbd}#name{font:18px Consolas}#nums{color:#969fae;padding-right:10px;min-width:46px}nav .on{color:#244aa8;background:white;border-bottom:3px solid #3157bf}nav button{color:#454c59}#edit{position:relative}#paint{position:absolute;left:46px;top:16px;width:calc(100% - 46px);height:calc(100% - 32px);padding:0 8px;pointer-events:none;color:#f1f1ec;tab-size:4}textarea{position:relative;color:transparent;caret-color:white;z-index:1}textarea::selection{background:#7ca9fc55;color:transparent}#paint em{color:#e5b1ff;font-style:normal}#paint b{color:#ffc688;font-weight:400}#paint span{display:block;min-width:max-content}#paint .focus{background:#354562;box-shadow:inset 3px 0 #8aaeff}th{white-space:nowrap;background:#f0f1f3;font-weight:500}th,td{padding:7px 10px;border-color:#e3e5e8}tr.hot,.note{background:#edf2ff;color:#1e429b}tr.hot td:first-child,.note{border-left:3px solid #3157bf}tbody tr:hover{background:#f5f6f9}#out button{font-size:16px;padding:6px 12px}#out b{color:#234fb4}.slr td{font-size:16px;line-height:1.4;vertical-align:top}.slr td:first-child{max-width:158px}.slr td:last-child{white-space:pre-line}.slr td:nth-child(3){font-weight:bold}#out svg{display:block;width:100%;height:calc(100% - 54px);min-height:345px}#out .ir{font-size:clamp(15px,2.22vh,20px)}.answer{font:600 50px Consolas;color:#234fb4;padding:10px 0 28px}#out h3{font-size:18px;font-weight:500}#out .sums{font:24px Consolas;color:#303a50}
+@media(max-width:1120px){main>.bar{gap:6px}main>.bar select,main>.bar button{padding:7px 8px}}
+</style>
+<header><strong>Mini-C</strong><span>编译器生成器　｜　第 10 组</span><div class="push" id="stats"></div></header>
+<main><div class="bar" style="padding:0;border:0;min-height:42px">示例<select id="sample"><option value="demo">demo.mc · 循环与分支</option><option value="smoke">smoke.mc · 优先级</option><option value="error">缺少右括号</option><option value="print">规则实验 · print</option><option value="minus">规则实验 · 减法</option></select>
+<select id="mode"><option value="base">原始规则</option><option value="print">write 改为 print</option><option value="minus">删除减法产生式</option></select>
+<label>输入 n　<input type="number" id="num" value="4"></label>
+<select class="push" id="save" aria-label="保存输出" disabled><option value="">保存输出</option><option value="tokens">tokens.json</option><option value="svg">ast.svg</option><option value="ast">ast.json</option><option value="code">ir.txt</option><option value="q">ir.json</option><option value="error">diagnostics.json</option></select><button id="reset">复位</button><button id="go">建表并编译</button></div>
+<section><article id="left"><div class="bar"><span id="name"></span><span class="push" id="live"></span></div><div id="edit"><pre id="nums"></pre><pre id="paint" aria-hidden="true"></pre><textarea id="src" spellcheck="false" wrap="off" maxlength="3500"></textarea></div><div id="msg"></div></article>
+<article id="right"><nav id="tabs"></nav><div id="out"></div></article></section></main>
+<script>
+const samples=__SAMPLES__,saved=__SAVED__,offline=location.protocol==='file:', $=id=>document.getElementById(id)
+const [sample,mode,num,src,out,msg,go]=['sample','mode','num','src','out','msg','go'].map($)
+let data,tab=0,serial=0
+const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const note=x=>'<div class="note">'+x+'</div>'
+function table(head,rows,hi=()=>false){return '<table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map((r,i)=>'<tr class="'+(hi(r,i)?'hot':'')+'">'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function tree(t,p='',branch=''){let s=p+branch+(t.value??t.kind)+(t.value&&['VarDecl','Assign','Read'].includes(t.kind)?'  ['+t.kind+']':'')+'\n'
+return s+t.children.map((c,i)=>tree(c,p+(branch?(branch.startsWith('└')?'   ':'│  '):''),i===t.children.length-1?'└─ ':'├─ ')).join('')}
+function paint(line=0){
+$('paint').innerHTML=src.value.split('\n').map((v,i)=>'<span class="'+(i+1===line?'focus':'')+'">'+(esc(v).replace(/\b(int|if|else|while|write|read|print)\b/g,'<em>$1</em>').replace(/\b\d+\b/g,'<b>$&</b>')||' ')+'</span>').join('')
+sync()
+}
+function sync(){$('paint').scrollTop=$('nums').scrollTop=src.scrollTop;$('paint').scrollLeft=src.scrollLeft}
+function diagram(root){
+let next=0,depth=0,edges='',nodes=''
+function visit(t,d){
+depth=Math.max(depth,d)
+let cs=t.children.map(c=>visit(c,d+1)),x=cs.length?(cs[0]+cs.at(-1))/2:next++,y=24+d*53
+for(let a of cs)edges+='<path fill="none" stroke="#929cae" stroke-width="1.5" d="M'+(x*74+50)+' '+(y+15)+'v11 H'+(a*74+50)+' v12"/>'
+let label=['Assign','VarDecl','Read'].includes(t.kind)?t.kind+' '+t.value:t.value??t.kind
+let w=Math.max(36,label.length*9+16),strong=['While','If','Block','Program'].includes(t.kind),op=t.kind==='Binary'
+nodes+='<g transform="translate('+(x*74+50)+','+y+')"><rect x="'+(-w/2)+'" y="-15" width="'+w+'" height="30" rx="4" fill="'+(strong?'#284da7':op?'#edf2ff':'#fff')+'" stroke="'+(strong?'#284da7':'#bcc4d0')+'"/><text y="6" text-anchor="middle" fill="'+(strong?'white':'#212939')+'" font-family="Consolas" font-size="17">'+esc(label)+'</text></g>'
+return x}
+visit(root,0)
+return '<svg role="img" aria-label="抽象语法树" viewBox="0 0 '+((next-1)*74+100)+' '+(depth*53+48)+'">'+edges+nodes+'</svg>'
+}
+function show(i,opt=''){
+$('save').disabled=!data
+for(let o of $('save').options)o.disabled=!!o.value&&o.value!=='error'&&data?.[o.value]===undefined
+tab=i;out.scrollTop=0;out.className=i===1?"slr":"";paint(data?.error?.line||(data?.src===samples.demo?([opt?0:5,opt?8:1,6,7,13,0][i]):0))
+$('tabs').innerHTML=['单词','SLR 分析','语法树','中间代码','执行验证','建表结果'].map((x,j)=>'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">'+x+'</button>').join('')
+if(!data){out.textContent='请先建表并编译。';return}
+let d=data,s=d.stats,c=d.conf[0],html='',err=d.error?note(esc(d.error.message)):''
+if(i===0&&d.tokens){
+let focus=opt!=='all'&&d.src===samples.demo
+html='<button onclick="show(0)">第 5 行</button><button onclick="show(0,\'all\')">全部 '+d.tokens.length+' 条（含 EOF）</button>'
+if(!focus&&d.src!==samples.demo)html=html.slice(html.indexOf('</button>')+9)
+html+=table(['类别','词素','行','列'],d.tokens.filter(t=>!focus||t.line===5).map(t=>[t.kind,t.lexeme,t.line,t.column]),r=>r[0]==='<=')
+}else if(i===1&&d.steps){
+html='<button onclick="show(1)">从头查看</button><button onclick="show(1,\'else\')">定位 else</button><small>状态栈显示末 10 项</small>'
+let at=d.steps.findIndex(r=>r[1]==='else'&&r[2]===c?.chosen)
+if(opt&&at>=0)html+=note(esc(c.reason)+'<br>移进 else，使它与最近的未配对 if 匹配。')
+else if(opt)html+=note('当前输入未经过 else 冲突点。')
+
+html+=table(['状态栈','向前看','动作','产生式与转移'],opt&&at>=0?d.steps.slice(at-2,at+4):d.steps,r=>opt?r[1]==='else'&&r[2]===c?.chosen:r[2]==='r12')
+}else if(i===2&&d.ast){
+let loop=d.src===samples.demo&&d.ast.children.find(t=>t.kind==='While')
+html='<button onclick="show(2)">'+(loop?'循环子树':'结构')+'</button><button onclick="show(2,\'svg\')">项目原图</button><button onclick="show(2,\'full\')">完整树</button>'
+if(opt==='svg')html+='<img alt="AST" style="width:100%" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(d.svg)+'">'
+else if(!opt)html+=diagram(loop||d.ast)
+else html+='<pre>'+esc(tree(d.ast))+'</pre>'
+}else if(i===3&&d.q){
+html='<button onclick="show(3)">三地址码</button><button onclick="show(3,1)">四元式</button>'
+html+=opt?table(['op','arg1','arg2','result'],d.q.map(v=>[v.op,v.arg1,v.arg2,v.result])):'<pre class="ir">'+esc(d.code).replace(/^@L\d+:/gm,'<b>$&</b>')+'</pre>'
+}else if(i===4&&d.q){
+html='<h3>四元式执行结果</h3><small>标准输出 · write</small><div class="answer">'+esc(d.runtime||d.output.join('，')||'无')+'</div>'
+if(d.sums?.length)html+='<h3>sum 赋值记录</h3><p class="sums">'+d.sums.slice(0,50).join(' → ')+(d.sums.length>50?' …':'')+'</p>'
+html+='<small>演示页解释执行四元式，单次最多 10,000 步。</small>'
+}else if(i===5){
+html='<h3>词法生成器</h3>'+note(s[0]+' 条规则　→　NFA '+s[1]+'　→　DFA '+s[2]+'　→　最小化 '+s[3])+'<h3>语法生成器</h3>'+note(s[4]+' 条产生式　→　'+s[5]+' 个 LR(0) 状态　→　ACTION / GOTO')+'<h3>冲突记录</h3>'+d.conf.map(x=>'<p>状态 '+x.state+'　'+esc(x.reason)+'</p>').join('')
+}
+out.innerHTML=err+(html||'此阶段没有可用结果。')
+let buttons=out.querySelectorAll('button')
+buttons[opt==='full'?2:opt?1:0]?.classList.add('active')
+if(i===0)out.querySelectorAll('tbody tr').forEach(r=>r.onclick=()=>paint(Number(r.cells[2].textContent)))
+if(i===1)out.querySelectorAll('td:last-child').forEach(cell=>cell.textContent=cell.textContent.replace('    GOTO','\nGOTO'))
+}
+$('save').onchange=function(){
+ const k=this.value
+ if(!data||!k)return
+ const v=k==='error'?(data.error?[data.error]:[]):data[k]
+ const text=typeof v==='string'?v:JSON.stringify(v,null,2)+'\n'
+ const a=document.createElement('a')
+ a.download=this.selectedOptions[0].text
+ a.href=URL.createObjectURL(new Blob([text],{type:'application/octet-stream'}))
+ a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ this.value=''
+}
+function invalidate(){serial++;data=null;msg.textContent='已修改，请重新编译';$('stats').textContent='';show(tab)}
+function lines(){$('nums').textContent=src.value.split('\n').map((_,i)=>i+1).join('\n')}
+async function run(){
+let id=++serial;data=null;$('save').disabled=true;msg.textContent='正在建表…';msg.className=''
+try{
+let d=offline?saved[sample.value+mode.value]:await (await fetch('/compile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({src:src.value,mode:mode.value,n:num.value})})).json()
+if(id!==serial)return
+if(!d||d.failure)throw Error(d?.failure||'备用页只支持对应示例的规则')
+data=d;let s=d.stats;$('stats').textContent='DFA '+s[3]+' 状态　 ·　SLR '+s[5]+' 状态　 ·　'+s[4]+' 条产生式'
+msg.textContent=d.error?'编译失败 · '+d.error.stage:'编译成功　·　'+d.tokens.length+' 条 Token　·　'+d.q.length+' 条四元式'
+if(d.error)msg.className='bad'
+show(tab)
+}catch(e){data=null;show(tab);msg.className='bad';msg.textContent='无法运行：'+e.message+'。请重新启动或打开备用演示。'}}
+function loadSample(){let k=sample.value;src.value=samples[k];lines();mode.value='base';num.value=4;tab=0;$('name').textContent=['demo','smoke'].includes(k)?k+'.mc':'实验源码'
+for(let o of mode.options)o.disabled=offline&&o.value!=='base'&&o.value!==k
+run()}
+src.oninput=()=>{lines();invalidate()};src.onscroll=sync
+num.oninput=invalidate;mode.onchange=run;sample.onchange=loadSample;go.onclick=run;$('reset').onclick=()=>{sample.value='demo';loadSample()}
+$('live').textContent=offline?'离线快照 · 只读':'本机实时编译'
+if(offline){src.readOnly=true;num.disabled=true;go.textContent='重放结果'}
+loadSample()
+</script></html>
