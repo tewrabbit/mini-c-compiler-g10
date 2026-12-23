@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width,initial-scale=1" />
+        <title>mini-C Studio</title>
+        <link
+            rel="icon"
+            href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ef5726'/%3E%3Cpath d='m12 8-8 8 8 8m8-16 8 8-8 8' stroke='white' fill='none' stroke-width='3'/%3E%3C/svg%3E"
+        />
+        <link rel="stylesheet" href="style.css" />
+        <script src="tree.js" defer></script>
+        <script src="app.js" defer></script>
+    </head>
+    <body>
+        <header>
+            <div class="brand">
+                <svg viewBox="0 0 40 36" aria-hidden="true">
+                    <path
+                        d="m13 6-11 12 11 12m14-24 11 12-11 12M23 3l-6 30"
+                        stroke="currentColor"
+                        fill="none"
+                        stroke-width="4"
+                        stroke-linejoin="round"
+                    /></svg
+                ><b>mini-C</b> Studio
+            </div>
+            <div class="actions">
+                <button id="examples"><i data-i="book"></i>样例库<i data-i="down"></i></button>
+                <button id="open" title="打开 .mc、.lex 或 .cfg 文件">
+                    <i data-i="folder"></i>打开
+                </button>
+                <button id="save"><i data-i="download"></i>导出<i data-i="down"></i></button>
+                <span class="sep"></span>
+                <button id="build" title="根据词法和文法生成分析表">
+                    <i data-i="build"></i>生成分析表
+                </button>
+                <button id="run"><i data-i="play"></i>编译<kbd>Ctrl ↵</kbd></button>
+            </div>
+        </header>
+        <main>
+            <section id="left">
+                <nav id="files">
+                    <button data-f="0">
+                        <i data-i="code"></i><span id="filename">main.mc</span></button
+                    ><button data-f="1"><i data-i="file"></i>mini-c.lex</button
+                    ><button data-f="2"><i data-i="file"></i>mini-c.cfg</button
+                    ><button id="more" title="文件操作"><i data-i="more"></i></button>
+                </nav>
+                <div id="editing">
+                    <div id="numbers"></div>
+                    <pre id="paint" aria-hidden="true"></pre>
+                    <textarea
+                        wrap="off"
+                        id="editor"
+                        aria-label="代码编辑器"
+                        spellcheck="false"
+                        autocomplete="off"
+                        autocapitalize="off"
+                    ></textarea>
+                </div>
+                <div id="hbar"></div>
+                <section id="console">
+                    <div class="panelbar">
+                        <i data-i="terminal"></i><strong id="consoleTitle">三地址码</strong
+                        ><button id="copy" title="复制输出"><i data-i="copy"></i></button
+                        ><button id="fold" title="折叠或展开"><i data-i="down"></i></button>
+                    </div>
+                    <div id="log"></div>
+                </section>
+            </section>
+            <div id="vbar"></div>
+            <section id="workspace">
+                <nav id="views">
+                    <button data-view="tree"><i data-i="tree"></i>语法树</button>
+                    <button data-view="tokens"><i data-i="tokens"></i>词法分析</button>
+                    <button data-view="parse"><i data-i="steps"></i>语法分析</button>
+                    <button data-view="ir"><i data-i="layers"></i>中间代码</button>
+                    <button data-view="tables"><i data-i="table"></i>分析表</button>
+                    <button id="expand" title="展开工作区 (Esc 返回)">
+                        <i data-i="expand"></i>
+                    </button>
+                </nav>
+                <div id="right"></div>
+            </section>
+        </main>
+        <footer>
+            <span id="status" role="status"></span><span id="stats"></span>
+            <div class="space"></div>
+            <span id="pos"></span><span>UTF-8</span><span id="lang">mini-C</span>
+        </footer>
+        <input type="file" hidden id="upload" accept=".mc,.cfg,.lex,.txt,.c" />
+        <div id="popup" hidden></div>
+        <div id="toast" role="status" hidden></div>
+    </body>
+</html>

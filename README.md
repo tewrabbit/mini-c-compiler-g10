@@ -6,6 +6,10 @@
 
 [系统架构](docs/architecture.md) · [模块接口](docs/interfaces.md) · [开发分工](docs/plan.md) · [测试用例](tests/README.md) · [参与开发](CONTRIBUTING.md)
 
+## mini-C Studio 本地演示
+
+在仓库根目录运行 `python studio.py`（Python 3.11），或在 Windows 双击 [start.cmd](start.cmd)。默认加载 [demo.mc](tests/valid/demo.mc)。可编辑源码和规则、回放移进归约、查看分析表并导出完整产物。详见[操作与答辩说明](studio/README.md)。
+
 ## 一条表达式的翻译
 
 [smoke.mc](tests/valid/smoke.mc) 中，乘法位于加法的右子树。三地址码先把 `3 * 4` 存入 `%t1`，再将它与 `2` 相加。
