@@ -41,7 +41,11 @@ class Engine:
         self.previous = None
 
     def run(self, mode, texts):
-        if mode not in ("compile", "generate") or not isinstance(texts, list) or len(texts) != 3:
+        if (
+            mode not in ("compile", "generate", "compare", "scan")
+            or not isinstance(texts, list)
+            or len(texts) != 3
+        ):
             raise ValueError("请求格式不正确")
         if not all(isinstance(t, str) and len(t) <= 32768 for t in texts):
             raise ValueError("单个文件最多 32768 个字符")
@@ -106,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             self.headers.get("Host") != self.server.address
             or self.headers.get("Origin") != "http://" + self.server.address
             or self.headers.get_content_type() != "application/json"
-            or self.path not in ("/generate", "/compile")
+            or self.path not in ("/generate", "/compile", "/compare", "/scan")
         ):
             return self.send_error(403)
         try:

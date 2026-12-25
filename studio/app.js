@@ -128,7 +128,17 @@ function paint() {
     const value = ed.value,
         m = mark?.file === file ? mark : null
     let html = color(value, file)
-    if (m)
+    if (m?.ruleAction) {
+        // Deleted lines stay empty in the editor. Show the original only in the paint layer.
+        const label = m.removed || value.slice(m.start, m.end)
+        const highlight = text => '<mark class="rule-' + m.ruleAction + '">' + E(text) + '</mark>'
+        html = color(value.slice(0, m.start), file) + highlight(label)
+        const offset = m.second ? value.indexOf(m.second, m.end) : -1
+        if (offset >= 0) {
+            html += color(value.slice(m.end, offset), file) + highlight(m.second)
+                + color(value.slice(offset + m.second.length), file)
+        } else html += color(value.slice(m.end), file)
+    } else if (m)
         html =
             color(value.slice(0, m.start), file) +
             `<mark class="${m.bad ? 'bad' : ''}">${E(value.slice(m.start, m.end)) || ' '}</mark>` +
@@ -154,7 +164,7 @@ function switchFile(i) {
     ed.scrollLeft = 0
     sync()
 }
-function locate(t, f = 0, bad = false) {
+function locate(t, f = 0, bad = false, ruleHighlight = {}) {
     if (!t?.line) {
         mark = null
         paint()
@@ -165,7 +175,7 @@ function locate(t, f = 0, bad = false) {
     const start =
         lines.slice(0, t.line - 1).reduce((n, x) => n + x.length + 1, 0) + (t.column || 1) - 1
     const len = t.lexeme?.length ?? (t.column ? 1 : lines[t.line - 1]?.length || 0)
-    mark = { file: f, start, end: start + len, line: t.line, bad }
+    mark = { file: f, start, end: start + len, line: t.line, bad, ...ruleHighlight }
     ed.setSelectionRange(start, start)
     paint()
     const yy = (t.line - 1) * parseFloat(getComputedStyle(ed).lineHeight)
@@ -209,6 +219,12 @@ function invalidate() {
 }
 ed.oninput = () => {
     texts[file] = ed.value
+    if (mark?.ruleAction) mark = null
+    if (session) {
+        session.pair = null
+        $('ruleDiff').hidden = true
+        $('expNote').textContent = '内容已编辑，请手动编译。'
+    }
     invalidate()
     paint()
 }
@@ -261,25 +277,39 @@ function parseTrace() {
 }
 async function execute(only = false) {
     if (busy || !original.length) return
+    if (only && session?.test.scan) return toast('独立词法实验请点「编译」进行扫描')
     busy = true
     stop()
     mark = null
     paint()
+    labControls(true)
     $('run').disabled = $('build').disabled = true
     ed.readOnly = true
     status('', only ? '正在生成分析表…' : '编译中…')
     const t = performance.now()
     try {
-        const resp = await fetch(only ? '/generate' : '/compile', {
+        const resp = await fetch(session?.test.scan ? '/scan' : only ? '/generate' : session?.test.compare ? '/compare' : '/compile', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(texts),
         })
         result = await resp.json()
+        if (session && !only && !session.test.compare && result.error?.stage !== 'engine') {
+            if (session.modified && texts.every((text, i) => text === baseline[i])) {
+                session.pair = null
+                try {
+                    const before = await referenceResult(session.test)
+                    session.pair = {before, after: result}
+                } catch {
+                    // Keep the user's compile result even when the reference request fails.
+                }
+            } else if (session.pair) session.pair.before = result
+        }
     } catch {
         result = { error: { stage: 'engine', message: '本地服务未连接，请重新启动工作台。' } }
     }
     busy = false
+    labControls(false)
     ed.readOnly = false
     $('run').disabled = $('build').disabled = false
     dirty = false
@@ -303,6 +333,11 @@ async function execute(only = false) {
             view = 'parse'
             step = Math.max(0, trace.length - 1)
         } else if (!result.ast) view = 'tree'
+    } else if (session?.test.scan) {
+        status('ok', '词法扫描成功', ms)
+        output('独立词法实验', result.tokens.map(t => t.lexeme + ' → ' + t.kind).join('\n'))
+        view = 'tokens'
+        switchFile(0)
     } else if (only) {
         status('ok', '分析表已生成', stats)
         view = 'tables'
@@ -321,7 +356,21 @@ async function execute(only = false) {
         if (view === 'tables') view = 'tree'
         if (file !== 0) switchFile(0)
     }
+    if (session && !only && !err && !session.test.scan) view = 'tree'
+    if (result.comparison && result.dfa) {
+        view = 'tables'
+        tableMode = 'compare'
+    }
+    if (session && !only && result.slr) {
+        const test = session.test
+        if (test === syntax[0] || test === syntax[1] || test === conflict) {
+            tableMode = test === syntax[0] ? 'sets' : 'conflict'
+            view = 'tables'
+        } else if (test === keyword && result.tokens) view = 'tokens'
+        else if (test === subtraction && !err) view = 'ir'
+    }
     draw()
+    if (session) showExperimentResult(only)
 }
 $('build').onclick = () => execute(true)
 $('run').onclick = () => execute()
@@ -383,7 +432,7 @@ function draw() {
     all('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view))
     const data = {
         tree: treeMode === 'AST' ? result.ast : result.cst,
-        tokens: result.dfa,
+        tokens: result.dfa || result.tokens,
         parse: trace.length,
         ir: result.ir,
         tables: result.dfa,
@@ -454,7 +503,7 @@ function showTokens() {
                     .includes($('filter').value.toLowerCase())),
         )
     function select(i) {
-        const d = result.dfa
+        const d = result.dfa || result.scanDfa
         let state = d.start,
             desc = String(state)
         for (const c of t[i].lexeme) {
@@ -581,9 +630,23 @@ function chars(arr) {
     }
     return ranges.join(' ')
 }
+// Follow identical inputs in both machines. State numbers can change after minimization.
+function dfaGroups(raw, minimized) {
+    const paths = new Map([[raw.start, [minimized.start, '']]])
+    const groups = new Map()
+    for (const [state, [target, word]] of paths) {
+        if (!groups.has(target)) groups.set(target, [])
+        groups.get(target).push([state, word])
+        for (const [ch, next] of Object.entries(raw.edges[state])) {
+            if (!paths.has(next)) paths.set(next, [minimized.edges[target][ch], word + ch])
+        }
+    }
+    return [...groups].sort((a,b) => b[1].length - a[1].length)
+}
 function showTables() {
     const { slr, dfa, meta } = result
     const options = {
+        ...(result.comparison ? {compare: 'DFA 化简对照'} : {}),
         nfa: 'Thompson NFA',
         raw: '子集法 DFA',
         dfa: '最小化 DFA',
@@ -598,7 +661,21 @@ function showTables() {
         rows = [],
         desc = '',
         m = tableMode
-    if (['dfa', 'raw', 'nfa'].includes(m)) {
+    const c = result.comparison
+    const comparing = c && ['compare', 'raw', 'dfa'].includes(m)
+    const mapping = comparing ? dfaGroups(meta.raw, dfa) : []
+    const merged = mapping.filter(([, states]) => states.length > 1)
+    const affected = new Set(merged.flatMap(([target, states]) =>
+        m === 'raw' ? states.map(([state]) => state) : [target]))
+    if (m === 'compare') {
+        head = ['化简前状态', '化简后状态', '接收类别', '到达示例', '处理']
+        rows = mapping.map(([target, states]) => [
+            states.map(([state]) => state).join('、'), target, dfa.accept[target],
+            states.map(([, word]) => word ? JSON.stringify(word) : '起点').join('、'),
+            states.length > 1 ? '合并' : '一对一',
+        ])
+        desc = c.before + ' → ' + c.after + ' 个状态'
+    } else if (['dfa', 'raw', 'nfa'].includes(m)) {
         const obj = m === 'dfa' ? dfa : meta[m]
         head = ['状态', '接收类别', '字符', '目标状态']
         for (const [s, row] of Object.entries(obj.edges)) {
@@ -671,6 +748,30 @@ function showTables() {
                 '',
             )}</select><span class="muted">${desc}</span><div class="space"></div><input placeholder="搜索表项" id="filter"></div>` +
         table(head, rows)
+    if (comparing) {
+        const panel = document.createElement('div')
+        panel.className = 'detail dfa-compare'
+        const summary = merged.length ? merged.map(([target, states]) =>
+            '状态 ' + states.map(([state]) => state).join('、') + ' → ' + target).join('；')
+            : '没有可合并的状态'
+        panel.innerHTML = group([['compare','合并对照'], ['raw','化简前 · ' + c.before],
+            ['dfa','化简后 · ' + c.after]], m) + '<div>' + E(summary) + '</div>'
+        right.querySelector('.bar').after(panel)
+        panel.querySelectorAll('button').forEach(button => button.onclick = () => {
+            tableMode = button.dataset.mode
+            draw()
+        })
+        const lines = all('tbody tr', right)
+        lines.forEach((line, i) => {
+            const state = m === 'compare' ? rows[i][1] : Number(rows[i][0].replace('→ ', ''))
+            line.classList.toggle('dfa-merged', affected.has(state))
+        })
+        const first = right.querySelector('.dfa-merged')
+        if (first && m !== 'compare') {
+            const scroll = right.querySelector('.scroll')
+            scroll.scrollTop = first.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 65
+        }
+    }
     $('matrix').value = m
     $('matrix').onchange = (e) => {
         tableMode = e.target.value
@@ -715,6 +816,7 @@ document.addEventListener('pointerdown', (e) => {
     if (!p.contains(e.target) && !p.anchor?.contains(e.target)) p.hidden = true
 })
 function loadFile(i, name, source) {
+    if (session) return toast('请先退出规则实验')
     if (busy) return
     if (baseline[i] !== texts[i] && !confirm('当前文件有未保存的修改，确认替换？')) return
     if (!i) filename = name
@@ -961,6 +1063,7 @@ function probe() {
     compute()
 }
 function lexical() {
+    if (!result.dfa) return showTokens()
     const mode = result.tokens ? 'list' : 'path'
     const entries = [
         ['list', 'Token 序列'],
@@ -1013,4 +1116,282 @@ async function saveDrawing(png) {
     } catch {
         toast('图片过大，请使用 SVG 导出')
     }
+}
+
+// Run examples with copies of the shipped rules. Preserve the user's workspace.
+let session = null
+function labRules(test) {
+    if (!test.scan) return [...original]
+    return [original[0].split('\n').filter(line => /^(int|IDENT) +keep /.test(line)).join('\n'), original[1]]
+}
+const prioritySwap = {
+    scan: true,
+    file: 0, pattern: /^int +keep +int$/m, second: /^IDENT +keep +.+$/m,
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const shifted = d => d.slr?.resolutions.length === 1 && d.slr.resolutions[0].lookahead === 'else'
+    && d.slr.resolutions[0].chosen.startsWith('s')
+function comparisonText(d) {
+    const c = d.comparison
+    return c ? 'DFA 状态 ' + c.before + ' → ' + c.after + '，Token 或首条诊断一致 ' + c.passed + '/' + c.total : '未完成扫描'
+}
+const lexLabs = [
+    {
+        ...prioritySwap, title: '同长优先级', source: 'int',
+        note: '交换 int 与 IDENT，int 将被识别为 IDENT。',
+        check: (a,b) => !a.error && a.tokens[0].kind === 'int' && b.tokens?.[0].kind === 'IDENT'
+            && !b.error,
+    },
+    {
+        ...prioritySwap, title: '最长匹配', source: 'intx',
+        note: '两种顺序都应把 intx 识别为一个 IDENT。',
+        check: (a,b) => !a.error && !b.error && same(a.tokens,b.tokens)
+            && b.tokens[0].kind === 'IDENT' && b.tokens[0].lexeme === 'intx',
+    },
+    {
+        title: '空串检查', file: 0, source: 'write(1);',
+        pattern: /^NUMBER +keep +.+$/m, change: 'NUMBER     keep   a*',
+        note: 'a* 可匹配空串，应在生成阶段被拒绝。',
+        check: (a,b) => !a.error && b.error?.stage === 'lexer_gen' && b.error.message.includes('空串'),
+    },
+    {
+        title: '终结符覆盖', file: 0, source: 'write(1);',
+        pattern: /^; +keep +;$/m, change: ';          skip   ;',
+        note: '跳过分号后，生成器应指出缺失的分号及相关产生式。',
+        check: (a,b) => !a.error && b.error?.stage === 'load' && b.error.message.includes(';')
+            && b.error.message.includes('20'),
+    },
+    {
+        title: 'DFA 化简等价性', file: 0, source: 'int intx = 1;', compare: true,
+        note: '点「编译」查看合并的状态，再切换化简前、后两张表。',
+        check: (_,b) => !b.error && b.comparison?.passed > 0 && b.comparison.passed === b.comparison.total,
+    },
+]
+const syntax = [
+    {
+        title: '交换产生式 1、2', file: 1, source: 'write(1);',
+        pattern: /^\(1\) .+$/m, second: /^\(2\) .+$/m,
+        note: '只换书写顺序，可空集合、FIRST 和 FOLLOW 应保持一致。',
+        check: (a,b) => !a.error && !b.error && same(a.meta.sets,b.meta.sets),
+    },
+    {
+        title: '交换产生式 16、17', file: 1, source: 'if (1) if (0) write(1); else write(2);',
+        pattern: /^\(16\) .+$/m, second: /^\(17\) .+$/m,
+        note: '只换书写顺序，仍应只有一处 else 冲突并选择移进。',
+        check: (a,b) => !a.error && !b.error && shifted(a) && shifted(b),
+    },
+]
+const [keyword, subtraction, conflict] = [
+    {
+        title: '替换输出关键字', note: '将匹配文字改为 print，输出类别仍为 write。', source: 'print(1);', file: 0,
+        pattern: /^write\s+keep\s+write[ \t]*$/m, change: 'write      keep   print',
+        check: (a, b) => parseAt(a, 6, '(') && a.tokens?.[0].kind === 'IDENT'
+            && !b.error && b.tokens?.[0].kind === 'write' && b.text?.trim() === 'write 1' && same(a.slr, b.slr),
+    },
+    {
+        title: '删除减法产生式', note: '减号应被拒绝，第 31 条仍为 AddExpr → Term。', source: 'write(5-1);', file: 1,
+        pattern: /^\(30\) AddExpr -> AddExpr - Term[ \t]*$/m, change: '',
+        check: (a, b) => !a.error && a.text?.includes('5 - 1') && parseAt(b, 8, '-')
+            && a.tokens?.[3].kind === '-' && JSON.stringify(a.tokens) === JSON.stringify(b.tokens)
+            && same(b.slr.rules[31], a.slr.rules[31]) && counts(a) === '37 / 77' && counts(b) === '36 / 75',
+    },
+    {
+        title: '删除 else 冲突处理声明', note: '应报告第 16 条与 else 的冲突。', file: 1,
+        pattern: /^@resolve 16 else shift[ \t]*$/m, change: '',
+        check: (a, b) => !a.error && a.slr?.resolutions.some(r => r.state === 70
+            && r.lookahead === 'else' && r.chosen === 's75' && r.candidates.includes('r16'))
+            && !b.slr && b.error?.stage === 'parser_gen'
+            && ['70', 'else', 'r16', 's75'].every(x => b.error.message.includes(x)),
+    },
+]
+const groups = [
+    ['词法分析 · 表 9', lexLabs],
+    ['语法分析 · 表 10', [subtraction, ...syntax, conflict]],
+    ['补充示例', [keyword]],
+]
+function editedRule(test, rule) {
+    if (!test.second) return rule.replace(test.pattern, () => test.change)
+    const first = rule.match(test.pattern)
+    const second = rule.match(test.second)
+    if (!first || !second) throw Error('未找到交换的规则')
+    return rule.slice(0,first.index) + second[0] + rule.slice(first.index + first[0].length,second.index)
+        + first[0] + rule.slice(second.index + second[0].length)
+}
+function parseAt(d, column, found) {
+    const e = d.error
+    return e?.stage === 'parse' && e.line === 1 && e.column === column && e.found === found && !d.ir
+}
+function counts(d) {
+    return d.slr ? Object.keys(d.slr.rules).length + ' / ' + d.meta.items.length : '—'
+}
+async function referenceResult(test) {
+    const response = await fetch(test.scan ? '/scan' : '/compile', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify([texts[0], ...labRules(test)]),
+    })
+    const data = await response.json()
+    if (!response.ok || data.error?.stage === 'engine')
+        throw Error(data.error?.message || '工作台请求失败')
+    return data
+}
+function experimentSummary(test, d, changed) {
+    const error = d.error
+    const token = d.tokens?.[0]
+    if (test.scan && token) {
+        const order = changed ? 'IDENT 优先' : 'int 优先'
+        return order + ' · ' + token.lexeme + ' → ' + token.kind + '（' + (d.tokens.length - 1) + ' 个词素）'
+    }
+    if (test === keyword && token)
+        return token.lexeme + ' → ' + token.kind + ' · ' + (error ? error.message : d.text.trim())
+    if (test === subtraction && d.slr) {
+        const rule = d.slr.rules[31]
+        const status = error ? '第 ' + error.column + ' 列拒绝 ' + error.found : d.text.split('\n')[0]
+        return Object.keys(d.slr.rules).length + ' 条产生式 · ' + d.meta.items.length + ' 个状态 · '
+            + status + (rule ? ' · (31) ' + rule.lhs + ' → ' + rule.rhs.join(' ') : '')
+    }
+    if (error) return error.message
+    if (test === syntax[0]) {
+        const sets = d.meta.sets
+        const count = i => sets.reduce((n, row) => n + row[i].length, 0)
+        return (changed ? '2、1' : '1、2') + ' · 可空 ' + sets.filter(row => row[1]).length
+            + ' · FIRST 共 ' + count(2) + ' 项 · FOLLOW 共 ' + count(3) + ' 项'
+    }
+    if (test === syntax[1] || test === conflict) {
+        const rows = d.slr.resolutions
+        const order = test === conflict ? '@resolve' : changed ? '17、16' : '16、17'
+        return order + ' · ' + rows.length + ' 处冲突 ' + rows.map(r =>
+            '状态 ' + r.state + ' · ' + r.lookahead + ' · ' + r.candidates.join('/') + ' → ' + r.chosen).join('，')
+    }
+    return test === lexLabs[2] ? 'NUMBER 匹配 [0-9]+ · 建表成功 · ' + d.text.trim()
+        : '分号 keep · 识别 ' + d.tokens.filter(t => t.kind === ';').length + ' 个分号 · ' + d.text.trim()
+}
+function showExperimentResult(only) {
+    const {test, pair, modified, restored} = session
+    const note = $('expNote')
+    $('ruleDiff').hidden = true
+    if (test.compare && result.comparison) {
+        note.textContent = comparisonText(result)
+        return
+    }
+    if (only || test.compare || result.error?.stage === 'engine') {
+        note.textContent = result.error ? result.error.message : '已建表，请点击「编译」。'
+        return
+    }
+    if (texts.some((text,i) => text !== baseline[i])) {
+        note.textContent = '本次使用手动编辑内容，请查看实际输出。'
+        return
+    }
+    if (modified && !pair) {
+        note.textContent = '原规则对照请求失败，请重新编译。'
+        return
+    }
+    const before = pair?.before || result
+    const after = pair?.after
+    const show = (id, title, text, current) => {
+        const el = $(id)
+        const label = document.createElement('strong')
+        label.textContent = title
+        el.classList.toggle('current', current)
+        el.replaceChildren(label, text)
+    }
+    show('originalResult', restored ? '复原后' : '原规则', experimentSummary(test, before, false), !modified)
+    show('modifiedResult', '修改后', after ? experimentSummary(test, after, true) : '等待修改并编译', modified)
+    $('ruleDiff').hidden = false
+    if (!after) note.textContent = '当前为原规则。点击「修改规则」后再编译。'
+    else if (!test.check(before, after)) note.textContent = '结果与预期不符，请查看输出。'
+    else if (!modified) note.textContent = test === keyword
+        ? '已复原。原规则将 print 识别为 IDENT，第 6 列报错。'
+        : '已复原并通过。右侧保留上一次修改结果供对照。'
+    else note.textContent = '当前为修改后。' + (test === syntax[0]
+        ? '逐项对比，可空集合、FIRST、FOLLOW 完全一致。' : test.note)
+}
+function labControls(disabled) {
+    for (const id of ['modifyRule', 'restoreRule', 'leaveLab', 'labs']) $(id).disabled = disabled
+}
+function openLab(test) {
+    if (busy || !original.length) return toast('请等待工作台就绪')
+    stop()
+    if (session && !leaveLab()) return
+    positions[file] = ed.scrollTop
+    session = {
+        test, texts, filename, file, result, view, treeMode, tableMode, irMode, trace, step,
+        mark, dirty, logText, positions: [...positions], baseline: [...baseline],
+        fields: ['status', 'stats', 'log', 'consoleTitle'].map(id => $(id).cloneNode(true)),
+        closed: $('console').classList.contains('closed'),
+    }
+    $('experiment').hidden = false
+    $('console').classList.remove('closed')
+    $('expName').textContent = test.title
+    $('modifyRule').hidden = $('restoreRule').hidden = !!test.compare
+    texts = [test.source || examples.find(e => e[0] === 'demo')[2], ...labRules(test)]
+    filename = test.source ? 'experiment.mc' : 'demo.mc'
+    baseline.splice(0, 3, ...texts)
+    positions.fill(0)
+    switchFile(0)
+    stageRule(false, true)
+}
+function stageRule(modify, initial = false) {
+    if (busy || !session) return
+    if (document.body.classList.contains('large')) expand()
+    const test = session.test
+    const rules = labRules(test)
+    const rule = rules[test.file]
+    const match = test.compare ? [] : rule.match(test.pattern)
+    if (!match) return toast('未找到目标规则')
+    if (!initial && texts.slice(1).some((v,i) => v !== baseline[i+1])
+        && !confirm('将替换手动编辑的实验规则，继续？')) return
+    texts.splice(1, 2, ...rules)
+    if (modify) texts[test.file + 1] = editedRule(test, rule)
+    baseline.splice(1, 2, ...texts.slice(1))
+    view = 'tree'
+    treeMode = 'AST'
+    step = 0
+    dirty = false
+    mark = null
+    switchFile(0)
+    invalidate()
+    session.modified = modify
+    session.restored = !initial && !modify
+    $('ruleDiff').hidden = true
+    if (initial) {
+        $('expNote').textContent = (test.compare ? '' : '点「修改规则」。') + test.note
+        return
+    }
+    const line = rule.slice(0, match.index).split('\n').length
+    const removed = modify && !test.second && !test.change ? match[0] : ''
+    const ruleAction = removed ? 'deleted' : modify ? 'changed' : 'restored'
+    locate({line, column: 1, lexeme: texts[test.file + 1].split('\n')[line-1]}, test.file + 1, false,
+        {ruleAction, removed, second: test.second && (modify ? match[0] : rule.match(test.second)[0])})
+    const action = removed ? '已删除（划线为原文）' : modify ? '已修改' : '已复原'
+    $('expNote').textContent = '第 ' + line + ' 行' + action + '，请点「编译」。' + (modify ? test.note : '')
+
+}
+function leaveLab() {
+    if (!session || busy) return false
+    if (texts.some((v,i) => v !== baseline[i]) && !confirm('退出会丢弃实验中的手动编辑，继续？')) return false
+    const saved = session
+    session = null
+    stop()
+    $('experiment').hidden = true
+    ;({texts, filename, file, result, view, treeMode, tableMode, irMode, trace, step, mark, dirty, logText} = saved)
+    baseline.splice(0,3,...saved.baseline)
+    positions.splice(0,3,...saved.positions)
+    $('console').classList.toggle('closed', saved.closed)
+    for (const el of saved.fields) {
+        $(el.id).innerHTML = el.innerHTML
+        $(el.id).className = el.className
+    }
+    $('copy').disabled = !logText
+    ed.scrollTop = saved.positions[file]
+    switchFile(file)
+    draw()
+    return true
+}
+$('modifyRule').onclick = () => stageRule(true)
+$('restoreRule').onclick = () => stageRule(false)
+$('leaveLab').onclick = leaveLab
+$('labs').onclick = () => {
+    menu($('labs'), [
+        ...groups.flatMap(([name, tests]) => [[name], ...tests.map(test => [test.title, () => openLab(test)])]),
+    ])
 }

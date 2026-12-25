@@ -27,6 +27,7 @@
             </div>
             <div class="actions">
                 <button id="examples"><i data-i="book"></i>样例库<i data-i="down"></i></button>
+                <button id="labs"><i data-i="steps"></i>规则实验<i data-i="down"></i></button>
                 <button id="open" title="打开 .mc、.lex 或 .cfg 文件">
                     <i data-i="folder"></i>打开
                 </button>
@@ -38,6 +39,17 @@
                 <button id="run"><i data-i="play"></i>编译<kbd>Ctrl ↵</kbd></button>
             </div>
         </header>
+        <div id="experiment" hidden>
+            <strong id="expName"></strong>
+            <span id="expNote" role="status"></span>
+            <button id="modifyRule">修改规则</button>
+            <button id="restoreRule">复原规则</button>
+            <button id="leaveLab">退出实验</button>
+            <div id="ruleDiff" hidden>
+                <div id="originalResult"></div>
+                <div id="modifiedResult"></div>
+            </div>
+        </div>
         <main>
             <section id="left">
                 <nav id="files">
