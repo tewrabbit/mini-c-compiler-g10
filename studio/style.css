@@ -1096,3 +1096,81 @@ pre {
         display: none;
     }
 }
+
+/* Isolated rule experiments reuse the Studio palette and controls. */
+#lab {
+    width: min(840px, 96vw);
+    max-height: 92dvh;
+    padding: 0;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 0 14px 50px #10182030;
+}
+#lab::backdrop { background: #17202b66; }
+#lab [hidden] { display: none; }
+.lab-head, .lab-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.lab-head {
+    background: #202329;
+    color: white;
+    padding: 9px 18px;
+    font-size: 16px;
+    justify-content: space-between;
+}
+#labExit { font-size: 14px; }
+#labExit:hover { background: #ffffff20; }
+.lab-content { padding: 20px 24px; }
+.lab-row div {
+    font: 16px/1.65 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+#labOriginal { margin: 6px 0 12px; }
+#labResults { margin: 16px 0; border-bottom: 1px solid var(--line); }
+.lab-row {
+    display: grid;
+    grid-template-columns: 25% 1fr;
+    padding: 12px 0;
+    gap: 10px;
+    border-top: 1px solid var(--line);
+}
+#labStatus { color: var(--muted); }
+#labStatus.passed { color: #08674e; font-weight: 600; }
+#labStatus.failed { color: #ac301d; }
+.lab-controls { margin-top: 16px; }
+.lab-controls button { border: 1px solid var(--line); }
+#modifyRule { background: var(--accent); color: white; border-color: var(--accent); }
+#labAll { margin-left: auto; }
+@media(max-width: 720px) {
+    .lab-row { grid-template-columns: 1fr; }
+    .lab-content { padding: 12px; }
+    .actions { flex-wrap: wrap; }
+}
+
+body:has(#experiment:not([hidden])) { grid-template-rows: 62px auto minmax(0,1fr) 32px; }
+#experiment:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 6px 18px;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+    background: var(--paper);
+}
+#expNote { flex: 1; min-width: 190px; color: var(--muted); }
+#restoreRule { background: white; border: 1px solid var(--line); }
+@media(max-width: 810px) {
+    body:has(#experiment:not([hidden])) { grid-template-rows: auto auto minmax(0,1fr) 28px; }
+}
+#paint mark.rule-changed { background: #ffe3bd; color: #843508; }
+#paint mark.rule-deleted {
+    background: #ffe2df;
+    color: #9d3027;
+    text-decoration: line-through;
+}
+#paint mark.rule-restored { background: #c8f2df; color: #07593b; }

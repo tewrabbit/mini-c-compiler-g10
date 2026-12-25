@@ -128,7 +128,13 @@ function paint() {
     const value = ed.value,
         m = mark?.file === file ? mark : null
     let html = color(value, file)
-    if (m)
+    if (m?.ruleAction) {
+        // Deleted lines stay empty in the editor. Show the original only in the paint layer.
+        const label = m.removed || value.slice(m.start, m.end)
+        html = color(value.slice(0, m.start), file)
+            + '<mark class="rule-' + m.ruleAction + '">' + E(label) + '</mark>'
+            + color(value.slice(m.end), file)
+    } else if (m)
         html =
             color(value.slice(0, m.start), file) +
             `<mark class="${m.bad ? 'bad' : ''}">${E(value.slice(m.start, m.end)) || ' '}</mark>` +
@@ -154,7 +160,7 @@ function switchFile(i) {
     ed.scrollLeft = 0
     sync()
 }
-function locate(t, f = 0, bad = false) {
+function locate(t, f = 0, bad = false, ruleHighlight = {}) {
     if (!t?.line) {
         mark = null
         paint()
@@ -165,7 +171,7 @@ function locate(t, f = 0, bad = false) {
     const start =
         lines.slice(0, t.line - 1).reduce((n, x) => n + x.length + 1, 0) + (t.column || 1) - 1
     const len = t.lexeme?.length ?? (t.column ? 1 : lines[t.line - 1]?.length || 0)
-    mark = { file: f, start, end: start + len, line: t.line, bad }
+    mark = { file: f, start, end: start + len, line: t.line, bad, ...ruleHighlight }
     ed.setSelectionRange(start, start)
     paint()
     const yy = (t.line - 1) * parseFloat(getComputedStyle(ed).lineHeight)
@@ -209,6 +215,8 @@ function invalidate() {
 }
 ed.oninput = () => {
     texts[file] = ed.value
+    if (mark?.ruleAction) mark = null
+    if (session) $('expNote').textContent = '内容已编辑，请手动编译。'
     invalidate()
     paint()
 }
@@ -265,6 +273,7 @@ async function execute(only = false) {
     stop()
     mark = null
     paint()
+    labControls(true)
     $('run').disabled = $('build').disabled = true
     ed.readOnly = true
     status('', only ? '正在生成分析表…' : '编译中…')
@@ -280,6 +289,7 @@ async function execute(only = false) {
         result = { error: { stage: 'engine', message: '本地服务未连接，请重新启动工作台。' } }
     }
     busy = false
+    labControls(false)
     ed.readOnly = false
     $('run').disabled = $('build').disabled = false
     dirty = false
@@ -321,7 +331,12 @@ async function execute(only = false) {
         if (view === 'tables') view = 'tree'
         if (file !== 0) switchFile(0)
     }
+    if (session && !only && !err) view = 'tree'
     draw()
+    if (session) {
+        $('expNote').textContent = err ? '本次未通过，可复原规则后再点「编译」。'
+            : only ? '建表成功，请手动编译。' : '编译成功，可查看各阶段结果。'
+    }
 }
 $('build').onclick = () => execute(true)
 $('run').onclick = () => execute()
@@ -715,6 +730,7 @@ document.addEventListener('pointerdown', (e) => {
     if (!p.contains(e.target) && !p.anchor?.contains(e.target)) p.hidden = true
 })
 function loadFile(i, name, source) {
+    if (session) return toast('请先退出规则实验')
     if (busy) return
     if (baseline[i] !== texts[i] && !confirm('当前文件有未保存的修改，确认替换？')) return
     if (!i) filename = name
@@ -828,6 +844,7 @@ $('more').onclick = () =>
         ['恢复默认文法', () => loadFile(2, 'mini-c.cfg', original[1])],
     ])
 document.onkeydown = (e) => {
+    if ($('lab').open) return
     if (e.key === 'Escape') {
         $('popup').hidden = true
         if (document.body.classList.contains('large')) expand()
@@ -1013,4 +1030,196 @@ async function saveDrawing(png) {
     } catch {
         toast('图片过大，请使用 SVG 导出')
     }
+}
+
+// Run examples with copies of the shipped rules. Preserve the user's workspace.
+const experiments = [
+    {
+        title: '替换输出关键字', source: 'write(1);', file: 0,
+        pattern: /^write\s+keep\s+write[ \t]*$/m, change: 'write      keep   print',
+        check: (a, b) => parseAt(b, 6, '(') && b.tokens?.[0].kind === 'IDENT'
+            && !a.error && a.tokens?.[0].kind === 'write' && a.text?.trim() === 'write 1',
+    },
+    {
+        title: '删除减法产生式', source: 'write(5-1);', file: 1,
+        pattern: /^\(30\) AddExpr -> AddExpr - Term[ \t]*$/m, change: '',
+        check: (a, b) => !a.error && a.text?.includes('5 - 1') && parseAt(b, 8, '-')
+            && a.tokens?.[3].kind === '-' && JSON.stringify(a.tokens) === JSON.stringify(b.tokens)
+            && counts(a) === '37 / 77' && counts(b) === '36 / 75',
+    },
+    {
+        title: '删除 else 冲突处理声明', file: 1,
+        pattern: /^@resolve 16 else shift[ \t]*$/m, change: '',
+        check: (a, b) => !a.error && a.slr?.resolutions.some(r => r.state === 70
+            && r.lookahead === 'else' && r.chosen === 's75' && r.candidates.includes('r16'))
+            && !b.slr && b.error?.stage === 'parser_gen'
+            && ['70', 'else', 'r16', 's75'].every(x => b.error.message.includes(x)),
+    },
+]
+function parseAt(d, column, found) {
+    const e = d.error
+    return e?.stage === 'parse' && e.line === 1 && e.column === column && e.found === found && !d.ir
+}
+function counts(d) {
+    return d.slr ? Object.keys(d.slr.rules).length + ' / ' + d.meta.items.length : '—'
+}
+async function trial(test, replacement) {
+    const rules = [...original]
+    if (!test.pattern.test(rules[test.file])) throw Error('原始规则与实验不匹配，请检查 specs。')
+    if (replacement !== undefined)
+        rules[test.file] = rules[test.file].replace(test.pattern, () => replacement)
+    const response = await fetch(test.source ? '/compile' : '/generate', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify([test.source || '', ...rules]),
+    })
+    const data = await response.json()
+    if (!response.ok || data.error?.stage === 'engine')
+        throw Error(data.error?.message || '工作台请求失败')
+    return data
+}
+const lab = $('lab')
+let session = null
+function labMessage(text, state = '') {
+    $('labStatus').textContent = text
+    $('labStatus').className = state
+}
+function labRow(title, text) {
+    const row = document.createElement('div')
+    row.className = 'lab-row'
+    const label = document.createElement('strong')
+    const value = document.createElement('div')
+    label.textContent = title
+    value.textContent = text
+    row.append(label, value)
+    $('labResults').append(row)
+}
+async function labRun(task) {
+    lab.setAttribute('aria-busy', 'true')
+    lab.querySelectorAll('button,input').forEach(el => el.disabled = true)
+    labMessage('正在验证…')
+    try {
+        await task()
+    } catch (e) {
+        labMessage('验证未完成　' + e.message, 'failed')
+    } finally {
+        lab.removeAttribute('aria-busy')
+        lab.querySelectorAll('button,input').forEach(el => el.disabled = false)
+
+    }
+}
+function labControls(disabled) {
+    for (const id of ['modifyRule', 'restoreRule', 'leaveLab', 'labs']) $(id).disabled = disabled
+}
+function openLab(test) {
+    if (busy || !original.length) return toast('请等待工作台就绪')
+    stop()
+    if (!test) {
+        $('labTitle').textContent = '规则实验　/　全部验证'
+        $('labResults').replaceChildren()
+        lab.showModal()
+        return labRun(batch)
+    }
+    if (session && !leaveLab()) return
+    positions[file] = ed.scrollTop
+    session = {
+        test, texts, filename, file, result, view, treeMode, tableMode, irMode, trace, step,
+        mark, dirty, logText, positions: [...positions], baseline: [...baseline],
+        fields: ['status', 'stats', 'log', 'consoleTitle'].map(id => $(id).cloneNode(true)),
+        closed: $('console').classList.contains('closed'),
+    }
+    $('experiment').hidden = false
+    $('console').classList.remove('closed')
+    $('expName').textContent = test.title
+    // Keep write(1) fixed: changing the accepted spelling to print breaks write.
+    texts = [test.source || examples.find(e => e[0] === 'demo')[2], ...original]
+    filename = test.source ? 'experiment.mc' : 'demo.mc'
+    baseline.splice(0, 3, ...texts)
+    positions.fill(0)
+    switchFile(0)
+    stageRule(false, true)
+}
+function stageRule(modify, initial = false) {
+    if (busy || !session) return
+    const test = session.test
+    const rule = original[test.file]
+    const match = rule.match(test.pattern)
+    if (!match) return toast('未找到目标规则')
+    if (!initial && texts.slice(1).some((v,i) => v !== baseline[i+1])
+        && !confirm('将替换手动编辑的实验规则，继续？')) return
+    texts.splice(1, 2, ...original)
+    if (modify) texts[test.file + 1] = rule.replace(test.pattern, () => test.change)
+    baseline.splice(1, 2, ...texts.slice(1))
+    view = 'tree'
+    treeMode = 'AST'
+    step = 0
+    dirty = false
+    mark = null
+    switchFile(0)
+    invalidate()
+    if (initial) {
+        $('expNote').textContent = '点击「修改规则」，再手动编译。'
+        return
+    }
+    const line = rule.slice(0, match.index).split('\n').length
+    const removed = modify && !test.change ? match[0] : ''
+    const ruleAction = removed ? 'deleted' : modify ? 'changed' : 'restored'
+    locate({line, column: 1, lexeme: modify ? test.change : match[0]}, test.file + 1, false,
+        {ruleAction, removed})
+    const action = removed ? '已删除（划线为原文）' : modify ? '已将 write 改为 print' : '已复原'
+    $('expNote').textContent = '第 ' + line + ' 行' + action + '，请点右上「编译」。'
+
+}
+function leaveLab() {
+    if (!session || busy) return false
+    if (texts.some((v,i) => v !== baseline[i]) && !confirm('退出会丢弃实验中的手动编辑，继续？')) return false
+    const saved = session
+    session = null
+    stop()
+    $('experiment').hidden = true
+    ;({texts, filename, file, result, view, treeMode, tableMode, irMode, trace, step, mark, dirty, logText} = saved)
+    baseline.splice(0,3,...saved.baseline)
+    positions.splice(0,3,...saved.positions)
+    $('console').classList.toggle('closed', saved.closed)
+    for (const el of saved.fields) {
+        $(el.id).innerHTML = el.innerHTML
+        $(el.id).className = el.className
+    }
+    $('copy').disabled = !logText
+    ed.scrollTop = saved.positions[file]
+    switchFile(file)
+    draw()
+    return true
+}
+$('modifyRule').onclick = () => stageRule(true)
+$('restoreRule').onclick = () => stageRule(false)
+$('leaveLab').onclick = leaveLab
+async function batch() {
+    let passed = 0
+    for (const test of experiments) {
+        labMessage('正在验证　' + test.title)
+        try {
+            const a = await trial(test)
+            const b = await trial(test, test.change)
+            const restored = await trial(test)
+            const ok = test.check(a, b) && JSON.stringify(a.slr) === JSON.stringify(restored.slr)
+                && JSON.stringify(a.dfa) === JSON.stringify(restored.dfa)
+            if (ok) passed++
+            labRow(test.title, (ok ? '通过' : '未通过') + '　' + (b.error?.message || b.text?.trim() || '请检查结果'))
+        } catch (e) {
+            labRow(test.title, '验证失败　' + e.message)
+        }
+    }
+    labMessage(passed + ' / ' + experiments.length + ' 通过　已检查原表恢复情况',
+        passed === experiments.length ? 'passed' : 'failed')
+    $('labAll').textContent = '重新验证全部'
+}
+$('labAll').onclick = () => openLab(null)
+$('labExit').onclick = () => lab.close()
+lab.oncancel = e => { if (lab.hasAttribute('aria-busy')) e.preventDefault() }
+$('labs').onclick = () => {
+    $('labAll').textContent = '一键全部验证'
+    menu($('labs'), [
+        ...experiments.map((test, i) => ['0' + (i + 1) + '　' + test.title, () => openLab(test)]),
+        ['一键全部验证', () => openLab(null)],
+    ])
 }

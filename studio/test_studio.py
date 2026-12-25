@@ -44,6 +44,21 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.compile(source, "WS skip a*")["error"]["stage"], "lexer_gen")
         self.assertEqual(self.compile(source)["error"]["column"], 6)
 
+    def test_remove_subtraction_then_restore(self):
+        source = "write(5-1);"
+        original = self.compile(source)
+        cfg = self.cfg.replace("(30) AddExpr -> AddExpr - Term", "")
+        changed = json.loads(self.engine.run("compile", [source, self.lex, cfg]))
+        self.assertEqual(changed["tokens"], original["tokens"])
+        self.assertEqual(len(changed["slr"]["rules"]), 36)
+        self.assertEqual(len(changed["meta"]["items"]), 75)
+        error = changed["error"]
+        self.assertEqual((error["stage"], error["column"], error["found"]), ("parse", 8, "-"))
+        self.assertNotIn("ir", changed)
+        restored = self.compile(source)
+        self.assertEqual(restored["slr"], original["slr"])
+        self.assertEqual(restored["text"], original["text"])
+
     def test_no_stale_outputs(self):
         self.assertIn("ast", self.compile("write(1);"))
         bad = self.compile("int a,b;")
