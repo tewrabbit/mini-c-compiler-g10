@@ -23,6 +23,22 @@ class StudioTests(unittest.TestCase):
             self.engine.run("compile", [source, lex if lex is not None else self.lex, self.cfg])
         )
 
+    def test_independent_lexer(self):
+        rules = ["int keep int", "IDENT keep [a-z]+"]
+        for order, expected in [(rules, "int"), (rules[::-1], "IDENT")]:
+            for source, kind in [("int", expected), ("intx", "IDENT")]:
+                result = json.loads(self.engine.run("scan", [source, "\n".join(order), self.cfg]))
+                self.assertEqual(result["tokens"][0]["kind"], kind)
+                self.assertEqual(result["tokens"][0]["lexeme"], source)
+                self.assertIn("edges", result["scanDfa"])
+
+    def test_compare_dfa(self):
+        result = json.loads(self.engine.run("compare", ["int intx = 1;", self.lex, self.cfg]))
+        comparison = result["comparison"]
+        self.assertEqual(comparison["passed"], comparison["total"])
+        self.assertGreater(comparison["total"], 1)
+        self.assertIn("ir", result)
+
     def test_export_matches_compiler(self):
         sample = studio.ROOT / "tests" / "valid" / "smoke.mc"
         data = self.compile(sample.read_text("utf8"))

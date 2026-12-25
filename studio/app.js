@@ -131,9 +131,13 @@ function paint() {
     if (m?.ruleAction) {
         // Deleted lines stay empty in the editor. Show the original only in the paint layer.
         const label = m.removed || value.slice(m.start, m.end)
-        html = color(value.slice(0, m.start), file)
-            + '<mark class="rule-' + m.ruleAction + '">' + E(label) + '</mark>'
-            + color(value.slice(m.end), file)
+        const highlight = text => '<mark class="rule-' + m.ruleAction + '">' + E(text) + '</mark>'
+        html = color(value.slice(0, m.start), file) + highlight(label)
+        const offset = m.second ? value.indexOf(m.second, m.end) : -1
+        if (offset >= 0) {
+            html += color(value.slice(m.end, offset), file) + highlight(m.second)
+                + color(value.slice(offset + m.second.length), file)
+        } else html += color(value.slice(m.end), file)
     } else if (m)
         html =
             color(value.slice(0, m.start), file) +
@@ -269,6 +273,7 @@ function parseTrace() {
 }
 async function execute(only = false) {
     if (busy || !original.length) return
+    if (only && session?.test.scan) return toast('独立词法实验请点「编译」进行扫描')
     busy = true
     stop()
     mark = null
@@ -279,12 +284,16 @@ async function execute(only = false) {
     status('', only ? '正在生成分析表…' : '编译中…')
     const t = performance.now()
     try {
-        const resp = await fetch(only ? '/generate' : '/compile', {
+        const resp = await fetch(session?.test.scan ? '/scan' : only ? '/generate' : session?.test.compare ? '/compare' : '/compile', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(texts),
         })
         result = await resp.json()
+        if (session?.modified && !session.test.scan && session.test.second && !only && !result.error) {
+            const reference = await trial(session.test)
+            session.matches = session.test.check(reference, result)
+        }
     } catch {
         result = { error: { stage: 'engine', message: '本地服务未连接，请重新启动工作台。' } }
     }
@@ -313,6 +322,11 @@ async function execute(only = false) {
             view = 'parse'
             step = Math.max(0, trace.length - 1)
         } else if (!result.ast) view = 'tree'
+    } else if (session?.test.scan) {
+        status('ok', '词法扫描成功', ms)
+        output('独立词法实验', result.tokens.map(t => t.lexeme + ' → ' + t.kind).join('\n'))
+        view = 'tokens'
+        switchFile(0)
     } else if (only) {
         status('ok', '分析表已生成', stats)
         view = 'tables'
@@ -331,10 +345,15 @@ async function execute(only = false) {
         if (view === 'tables') view = 'tree'
         if (file !== 0) switchFile(0)
     }
-    if (session && !only && !err) view = 'tree'
+    if (session && !only && !err && !session.test.scan) view = 'tree'
     draw()
     if (session) {
-        $('expNote').textContent = err ? '本次未通过，可复原规则后再点「编译」。'
+        if (session.test.scan && !err)
+            $('expNote').textContent = '仅扫描词法。' + result.tokens[0].lexeme + ' → ' + result.tokens[0].kind
+        else if (result.comparison) $('expNote').textContent = comparisonText(result)
+        else if (!only && !err && session.modified && session.test.second)
+            $('expNote').textContent = session.matches ? '对照通过。' + session.test.note : '与预期不符，请检查输入。'
+        else $('expNote').textContent = err ? '本次未通过，可复原规则后再点「编译」。'
             : only ? '建表成功，请手动编译。' : '编译成功，可查看各阶段结果。'
     }
 }
@@ -398,7 +417,7 @@ function draw() {
     all('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view))
     const data = {
         tree: treeMode === 'AST' ? result.ast : result.cst,
-        tokens: result.dfa,
+        tokens: result.dfa || result.tokens,
         parse: trace.length,
         ir: result.ir,
         tables: result.dfa,
@@ -469,7 +488,7 @@ function showTokens() {
                     .includes($('filter').value.toLowerCase())),
         )
     function select(i) {
-        const d = result.dfa
+        const d = result.dfa || result.scanDfa
         let state = d.start,
             desc = String(state)
         for (const c of t[i].lexeme) {
@@ -978,6 +997,7 @@ function probe() {
     compute()
 }
 function lexical() {
+    if (!result.dfa) return showTokens()
     const mode = result.tokens ? 'list' : 'path'
     const entries = [
         ['list', 'Token 序列'],
@@ -1033,22 +1053,83 @@ async function saveDrawing(png) {
 }
 
 // Run examples with copies of the shipped rules. Preserve the user's workspace.
-const experiments = [
+function labRules(test) {
+    if (!test.scan) return [...original]
+    return [original[0].split('\n').filter(line => /^(int|IDENT) +keep /.test(line)).join('\n'), original[1]]
+}
+const prioritySwap = {
+    scan: true,
+    file: 0, pattern: /^int +keep +int$/m, second: /^IDENT +keep +.+$/m,
+}
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+const shifted = d => d.slr?.resolutions.length === 1 && d.slr.resolutions[0].lookahead === 'else'
+    && d.slr.resolutions[0].chosen.startsWith('s')
+function comparisonText(d) {
+    const c = d.comparison
+    return c ? 'DFA 状态 ' + c.before + ' → ' + c.after + '，Token 或首条诊断一致 ' + c.passed + '/' + c.total : '未完成扫描'
+}
+const lexLabs = [
     {
-        title: '替换输出关键字', source: 'write(1);', file: 0,
+        ...prioritySwap, title: '同长优先级', source: 'int',
+        note: '交换 int 与 IDENT，int 将被识别为 IDENT。',
+        check: (a,b) => !a.error && a.tokens[0].kind === 'int' && b.tokens?.[0].kind === 'IDENT'
+            && !b.error,
+    },
+    {
+        ...prioritySwap, title: '最长匹配', source: 'intx',
+        note: '两种顺序都应把 intx 识别为一个 IDENT。',
+        check: (a,b) => !a.error && !b.error && same(a.tokens,b.tokens)
+            && b.tokens[0].kind === 'IDENT' && b.tokens[0].lexeme === 'intx',
+    },
+    {
+        title: '空串检查', file: 0, source: 'write(1);',
+        pattern: /^NUMBER +keep +.+$/m, change: 'NUMBER     keep   a*',
+        note: 'a* 可匹配空串，应在生成阶段被拒绝。',
+        check: (a,b) => !a.error && b.error?.stage === 'lexer_gen' && b.error.message.includes('空串'),
+    },
+    {
+        title: '终结符覆盖', file: 0, source: 'write(1);',
+        pattern: /^; +keep +;$/m, change: ';          skip   ;',
+        note: '跳过分号后，生成器应指出缺失的分号及相关产生式。',
+        check: (a,b) => !a.error && b.error?.stage === 'load' && b.error.message.includes(';')
+            && b.error.message.includes('20'),
+    },
+    {
+        title: 'DFA 化简等价性', file: 0, source: 'int intx = 1;', compare: true,
+        note: '直接点「编译」，比较化简前后的 Token 和首条词法诊断。',
+        check: (_,b) => !b.error && b.comparison?.passed > 0 && b.comparison.passed === b.comparison.total,
+    },
+]
+const syntax = [
+    {
+        title: '交换产生式 1、2', file: 1, source: 'write(1);',
+        pattern: /^\(1\) .+$/m, second: /^\(2\) .+$/m,
+        note: '只换书写顺序，可空集合、FIRST 和 FOLLOW 应保持一致。',
+        check: (a,b) => !a.error && !b.error && same(a.meta.sets,b.meta.sets),
+    },
+    {
+        title: '交换产生式 16、17', file: 1, source: 'if (1) if (0) write(1); else write(2);',
+        pattern: /^\(16\) .+$/m, second: /^\(17\) .+$/m,
+        note: '只换书写顺序，仍应只有一处 else 冲突并选择移进。',
+        check: (a,b) => !a.error && !b.error && shifted(a) && shifted(b),
+    },
+]
+const [keyword, subtraction, conflict] = [
+    {
+        title: '替换输出关键字', note: '将 write 改为 print，原写法应报错。', source: 'write(1);', file: 0,
         pattern: /^write\s+keep\s+write[ \t]*$/m, change: 'write      keep   print',
         check: (a, b) => parseAt(b, 6, '(') && b.tokens?.[0].kind === 'IDENT'
             && !a.error && a.tokens?.[0].kind === 'write' && a.text?.trim() === 'write 1',
     },
     {
-        title: '删除减法产生式', source: 'write(5-1);', file: 1,
+        title: '删除减法产生式', note: '减号应被拒绝，第 31 条仍为 AddExpr → Term。', source: 'write(5-1);', file: 1,
         pattern: /^\(30\) AddExpr -> AddExpr - Term[ \t]*$/m, change: '',
         check: (a, b) => !a.error && a.text?.includes('5 - 1') && parseAt(b, 8, '-')
             && a.tokens?.[3].kind === '-' && JSON.stringify(a.tokens) === JSON.stringify(b.tokens)
-            && counts(a) === '37 / 77' && counts(b) === '36 / 75',
+            && same(b.slr.rules[31], a.slr.rules[31]) && counts(a) === '37 / 77' && counts(b) === '36 / 75',
     },
     {
-        title: '删除 else 冲突处理声明', file: 1,
+        title: '删除 else 冲突处理声明', note: '应报告第 16 条与 else 的冲突。', file: 1,
         pattern: /^@resolve 16 else shift[ \t]*$/m, change: '',
         check: (a, b) => !a.error && a.slr?.resolutions.some(r => r.state === 70
             && r.lookahead === 'else' && r.chosen === 's75' && r.candidates.includes('r16'))
@@ -1056,6 +1137,20 @@ const experiments = [
             && ['70', 'else', 'r16', 's75'].every(x => b.error.message.includes(x)),
     },
 ]
+const groups = [
+    ['词法分析 · 表 9', lexLabs],
+    ['语法分析 · 表 10', [subtraction, ...syntax, conflict]],
+    ['补充示例', [keyword]],
+]
+const experiments = groups.flatMap(([,tests]) => tests)
+function editedRule(test, rule) {
+    if (!test.second) return rule.replace(test.pattern, () => test.change)
+    const first = rule.match(test.pattern)
+    const second = rule.match(test.second)
+    if (!first || !second) throw Error('未找到交换的规则')
+    return rule.slice(0,first.index) + second[0] + rule.slice(first.index + first[0].length,second.index)
+        + first[0] + rule.slice(second.index + second[0].length)
+}
 function parseAt(d, column, found) {
     const e = d.error
     return e?.stage === 'parse' && e.line === 1 && e.column === column && e.found === found && !d.ir
@@ -1063,12 +1158,12 @@ function parseAt(d, column, found) {
 function counts(d) {
     return d.slr ? Object.keys(d.slr.rules).length + ' / ' + d.meta.items.length : '—'
 }
-async function trial(test, replacement) {
-    const rules = [...original]
-    if (!test.pattern.test(rules[test.file])) throw Error('原始规则与实验不匹配，请检查 specs。')
-    if (replacement !== undefined)
-        rules[test.file] = rules[test.file].replace(test.pattern, () => replacement)
-    const response = await fetch(test.source ? '/compile' : '/generate', {
+async function trial(test, modify = false) {
+    const rules = labRules(test)
+    if (!test.compare && !test.pattern.test(rules[test.file])) throw Error('原始规则与实验不匹配，请检查 specs。')
+    if (modify && !test.compare)
+        rules[test.file] = editedRule(test, rules[test.file])
+    const response = await fetch(test.scan ? '/scan' : test.compare ? '/compare' : test.source ? '/compile' : '/generate', {
         method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify([test.source || '', ...rules]),
     })
@@ -1130,8 +1225,8 @@ function openLab(test) {
     $('experiment').hidden = false
     $('console').classList.remove('closed')
     $('expName').textContent = test.title
-    // Keep write(1) fixed: changing the accepted spelling to print breaks write.
-    texts = [test.source || examples.find(e => e[0] === 'demo')[2], ...original]
+    $('modifyRule').hidden = $('restoreRule').hidden = !!test.compare
+    texts = [test.source || examples.find(e => e[0] === 'demo')[2], ...labRules(test)]
     filename = test.source ? 'experiment.mc' : 'demo.mc'
     baseline.splice(0, 3, ...texts)
     positions.fill(0)
@@ -1141,13 +1236,14 @@ function openLab(test) {
 function stageRule(modify, initial = false) {
     if (busy || !session) return
     const test = session.test
-    const rule = original[test.file]
-    const match = rule.match(test.pattern)
+    const rules = labRules(test)
+    const rule = rules[test.file]
+    const match = test.compare ? [] : rule.match(test.pattern)
     if (!match) return toast('未找到目标规则')
     if (!initial && texts.slice(1).some((v,i) => v !== baseline[i+1])
         && !confirm('将替换手动编辑的实验规则，继续？')) return
-    texts.splice(1, 2, ...original)
-    if (modify) texts[test.file + 1] = rule.replace(test.pattern, () => test.change)
+    texts.splice(1, 2, ...rules)
+    if (modify) texts[test.file + 1] = editedRule(test, rule)
     baseline.splice(1, 2, ...texts.slice(1))
     view = 'tree'
     treeMode = 'AST'
@@ -1156,17 +1252,18 @@ function stageRule(modify, initial = false) {
     mark = null
     switchFile(0)
     invalidate()
+    session.modified = modify
     if (initial) {
-        $('expNote').textContent = '点击「修改规则」，再手动编译。'
+        $('expNote').textContent = (test.compare ? '' : '点「修改规则」。') + test.note
         return
     }
     const line = rule.slice(0, match.index).split('\n').length
-    const removed = modify && !test.change ? match[0] : ''
+    const removed = modify && !test.second && !test.change ? match[0] : ''
     const ruleAction = removed ? 'deleted' : modify ? 'changed' : 'restored'
-    locate({line, column: 1, lexeme: modify ? test.change : match[0]}, test.file + 1, false,
-        {ruleAction, removed})
-    const action = removed ? '已删除（划线为原文）' : modify ? '已将 write 改为 print' : '已复原'
-    $('expNote').textContent = '第 ' + line + ' 行' + action + '，请点右上「编译」。'
+    locate({line, column: 1, lexeme: texts[test.file + 1].split('\n')[line-1]}, test.file + 1, false,
+        {ruleAction, removed, second: test.second && (modify ? match[0] : rule.match(test.second)[0])})
+    const action = removed ? '已删除（划线为原文）' : modify ? '已修改' : '已复原'
+    $('expNote').textContent = '第 ' + line + ' 行' + action + '，请点「编译」。' + (modify ? test.note : '')
 
 }
 function leaveLab() {
@@ -1199,12 +1296,12 @@ async function batch() {
         labMessage('正在验证　' + test.title)
         try {
             const a = await trial(test)
-            const b = await trial(test, test.change)
-            const restored = await trial(test)
+            const b = test.compare ? a : await trial(test, true)
+            const restored = test.compare ? a : await trial(test)
             const ok = test.check(a, b) && JSON.stringify(a.slr) === JSON.stringify(restored.slr)
-                && JSON.stringify(a.dfa) === JSON.stringify(restored.dfa)
+                && same(a.dfa, restored.dfa) && same(a.tokens, restored.tokens) && !restored.error
             if (ok) passed++
-            labRow(test.title, (ok ? '通过' : '未通过') + '　' + (b.error?.message || b.text?.trim() || '请检查结果'))
+            labRow(test.title, (ok ? '通过' : '未通过') + '　' + (test.compare ? comparisonText(b) : b.error?.message || test.note))
         } catch (e) {
             labRow(test.title, '验证失败　' + e.message)
         }
@@ -1219,7 +1316,7 @@ lab.oncancel = e => { if (lab.hasAttribute('aria-busy')) e.preventDefault() }
 $('labs').onclick = () => {
     $('labAll').textContent = '一键全部验证'
     menu($('labs'), [
-        ...experiments.map((test, i) => ['0' + (i + 1) + '　' + test.title, () => openLab(test)]),
+        ...groups.flatMap(([name, tests]) => [[name], ...tests.map(test => [test.title, () => openLab(test)])]),
         ['一键全部验证', () => openLab(null)],
     ])
 }

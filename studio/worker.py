@@ -13,7 +13,9 @@ from pathlib import Path
 from minic.cli import compile as compiler
 from minic.cli import generate
 from minic.common import CompileError
+from minic.lexer import scan
 from minic.lexer_gen.dfa import determinize
+from minic.lexer_gen.generator import _build_dfas
 from minic.lexer_gen.nfa import build_nfa
 from minic.parser_gen.grammar import load_grammar
 from minic.parser_gen.items import canonical_collection
@@ -53,7 +55,29 @@ def describe(lex, grammar):
     }
 
 
-def process(folder, build, only):
+def compare_scans(lex, source):
+    before, after = _build_dfas(lex)
+    valid = Path(__file__).resolve().parents[1] / "tests" / "valid"
+    cases = [source, "= == < <= > >= !=", "int a,b;", "\n", "@", "!"]
+    cases.extend(
+        (valid / name).read_text("utf8") for name in ("keywords.mc", "comparisons.mc", "smoke.mc")
+    )
+
+    def outcome(text, table):
+        try:
+            return scan(text, table)
+        except CompileError as exc:
+            return exc.diagnostic
+
+    return {
+        "total": len(cases),
+        "passed": sum(outcome(text, before) == outcome(text, after) for text in cases),
+        "before": len(before.edges),
+        "after": len(after.edges),
+    }
+
+
+def process(folder, build, only, compare=False):
     source = folder / "main.mc"
     lex = folder / "mini-c.lex"
     grammar = folder / "mini-c.cfg"
@@ -72,6 +96,10 @@ def process(folder, build, only):
         result["meta"] = json.loads(meta.read_bytes())
         paths.extend(sorted(tables.iterdir()))
         if not only:
+            if compare:
+                result["comparison"] = compare_scans(
+                    lex.read_text("utf8"), source.read_text("utf8")
+                )
             compiler.run(Namespace(source=source, tables=tables, out=out))
     except CompileError as exc:
         result["error"] = exc.diagnostic
@@ -94,10 +122,30 @@ def process(folder, build, only):
     (folder / "result.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf8")
 
 
+def scan_sample():
+    try:
+        _, table = _build_dfas(Path("mini-c.lex").read_text("utf8"))
+        result = {
+            "scanDfa": asdict(table),
+            "tokens": scan(Path("main.mc").read_text("utf8"), table),
+        }
+    except CompileError as exc:
+        result = {"error": exc.diagnostic}
+    Path("result.json").write_text(json.dumps(result), encoding="utf8")
+
+
 if __name__ == "__main__":
     with redirect_stdout(io.StringIO()):
         try:
-            process(Path.cwd(), Path(sys.argv[1]), sys.argv[2] == "generate")
+            if sys.argv[2] == "scan":
+                scan_sample()
+            else:
+                process(
+                    Path.cwd(),
+                    Path(sys.argv[1]),
+                    sys.argv[2] == "generate",
+                    sys.argv[2] == "compare",
+                )
         except (RecursionError, IndexError, KeyError, ValueError, TypeError) as exc:
             reason = (
                 "嵌套过深，请缩短输入"
