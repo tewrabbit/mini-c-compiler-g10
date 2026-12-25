@@ -1098,60 +1098,7 @@ pre {
 }
 
 /* Isolated rule experiments reuse the Studio palette and controls. */
-#lab {
-    width: min(840px, 96vw);
-    max-height: 92dvh;
-    padding: 0;
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    box-shadow: 0 14px 50px #10182030;
-}
-#lab::backdrop { background: #17202b66; }
-#lab [hidden] { display: none; }
-.lab-head, .lab-controls {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-.lab-head {
-    background: #202329;
-    color: white;
-    padding: 9px 18px;
-    font-size: 16px;
-    justify-content: space-between;
-}
-#labExit { font-size: 14px; }
-#labExit:hover { background: #ffffff20; }
-.lab-content { padding: 20px 24px; }
-.lab-row div {
-    font: 16px/1.65 var(--mono);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-}
-#labOriginal { margin: 6px 0 12px; }
-#labResults { margin: 16px 0; border-bottom: 1px solid var(--line); }
-.lab-row {
-    display: grid;
-    grid-template-columns: 25% 1fr;
-    padding: 12px 0;
-    gap: 10px;
-    border-top: 1px solid var(--line);
-}
-#labStatus { color: var(--muted); }
-#labStatus.passed { color: #08674e; font-weight: 600; }
-#labStatus.failed { color: #ac301d; }
-.lab-controls { margin-top: 16px; }
-.lab-controls button { border: 1px solid var(--line); }
 #modifyRule { background: var(--accent); color: white; border-color: var(--accent); }
-#labAll { margin-left: auto; }
-@media(max-width: 720px) {
-    .lab-row { grid-template-columns: 1fr; }
-    .lab-content { padding: 12px; }
-    .actions { flex-wrap: wrap; }
-}
-
 body:has(#experiment:not([hidden])) { grid-template-rows: 62px auto minmax(0,1fr) 32px; }
 #experiment:not([hidden]) {
     display: flex;
@@ -1174,3 +1121,40 @@ body:has(#experiment:not([hidden])) { grid-template-rows: 62px auto minmax(0,1fr
     text-decoration: line-through;
 }
 #paint mark.rule-restored { background: #c8f2df; color: #07593b; }
+
+.dfa-compare {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+}
+tr.dfa-merged td {
+    background: #fff0e6;
+    color: #923609;
+    font-weight: 600;
+}
+
+#experiment [hidden] { display: none; }
+#ruleDiff:not([hidden]) {
+    flex: 1 0 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    font-size: 14px;
+}
+#ruleDiff > div {
+    padding: 7px 12px;
+    border-left: 3px solid #9da8b2;
+    background: #f2f5f7;
+    overflow-wrap: anywhere;
+    max-height: 14vh;
+    overflow: auto;
+}
+#ruleDiff .current {
+    border-color: var(--accent);
+    background: #fff1e7;
+}
+#ruleDiff strong { margin-right: 10px; }
+@media (max-width: 810px) {
+    #ruleDiff:not([hidden]) { grid-template-columns: 1fr; }
+}

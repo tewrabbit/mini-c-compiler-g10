@@ -45,6 +45,10 @@
             <button id="modifyRule">修改规则</button>
             <button id="restoreRule">复原规则</button>
             <button id="leaveLab">退出实验</button>
+            <div id="ruleDiff" hidden>
+                <div id="originalResult"></div>
+                <div id="modifiedResult"></div>
+            </div>
         </div>
         <main>
             <section id="left">
@@ -100,18 +104,5 @@
         <input type="file" hidden id="upload" accept=".mc,.cfg,.lex,.txt,.c" />
         <div id="popup" hidden></div>
         <div id="toast" role="status" hidden></div>
-        <dialog id="lab" aria-labelledby="labTitle">
-            <div class="lab-head">
-                <strong id="labTitle">规则实验</strong>
-                <button id="labExit">退出实验　×</button>
-            </div>
-            <div class="lab-content">
-                <div id="labResults"></div>
-                <div id="labStatus" role="status"></div>
-                <div class="lab-controls">
-                    <button id="labAll">一键全部验证</button>
-                </div>
-            </div>
-        </dialog>
     </body>
 </html>
